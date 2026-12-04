@@ -1,7 +1,7 @@
 # vnbdigital-client
 
 [![PyPI](https://img.shields.io/pypi/v/vnbdigital-client)](https://pypi.org/project/vnbdigital-client/) [![Python](https://img.shields.io/badge/python-3.9%2B-blue)](https://pypi.org/project/vnbdigital-client/) [![Publish](https://github.com/the78mole/vnbdigital-client/actions/workflows/publish.yml/badge.svg)](https://github.com/the78mole/vnbdigital-client/actions/workflows/publish.yml)
-[![GitHub issues](https://img.shields.io/github/issues/the78mole/vnbdigital-client)](https://github.com/the78mole/vnbdigital-client/issues) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv) [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![GitHub issues](https://img.shields.io/github/issues/the78mole/vnbdigital-client)](https://github.com/the78mole/vnbdigital-client/issues) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/the78mole/vnbdigital-client/blob/main/LICENSE) [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv) [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 A Python client library and CLI tool for accessing vnbdigital.de grid operator (Verteilnetzbetreiber) data. This package abstracts the GraphQL API and provides a simple, intuitive interface for looking up operators by their BDEW code.
 
@@ -10,7 +10,7 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 - Find the grid operator (Verteilnetzbetreiber, VNB) for a postcode, address or coordinate
 - Filter by voltage level (Niederspannung, Mittelspannung, Hochspannung)
 - Look up operator master data: address, contact, website, services, documents
-- Service areas of operators and postcodes as GeoJSON polygons, or the raw map tiles ([docs/areas.md](docs/areas.md))
+- Service areas of operators and postcodes as GeoJSON polygons, or the raw map tiles ([docs/areas.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/areas.md))
 - Unified search, the same as the search box on vnbdigital.de
 - BDEW code lookup via [bdew-codes.de](https://bdew-codes.de) (company and market function codes)
 - Python API with typed dataclasses (`Operator`, `Region`, `SearchResult`) and a `vnbdigital` CLI
@@ -20,10 +20,10 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 
 | Document | Content |
 |---|---|
-| [docs/cli.md](docs/cli.md) | Every CLI command and option, with real output |
-| [docs/python-api.md](docs/python-api.md) | Every class, method and function, with real output |
-| [docs/areas.md](docs/areas.md) | Service-area polygons as GeoJSON and raw vector tiles (`vnbdigital area`) |
-| [docs/graphql-api.md](docs/graphql-api.md) | The vnbdigital GraphQL fields and bdew-codes.de endpoints behind the client, and what geodata they return |
+| [docs/cli.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/cli.md) | Every CLI command and option, with real output |
+| [docs/python-api.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/python-api.md) | Every class, method and function, with real output |
+| [docs/areas.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/areas.md) | Service-area polygons as GeoJSON and raw vector tiles (`vnbdigital area`) |
+| [docs/graphql-api.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/graphql-api.md) | The vnbdigital GraphQL fields and bdew-codes.de endpoints behind the client, and what geodata they return |
 
 ## Installation
 
@@ -103,7 +103,7 @@ $ vnbdigital search "Erlanger Stadtwerke" --details
 | `vnbdigital area ID\|--postcode PLZ [--detail fine] [-o FILE] [--raw]` | Service area as GeoJSON, or raw vector tiles |
 | `vnbdigital bdew CODE [-d] [-j]` | BDEW company (6–7 digits) or market function (13 digits) |
 
-See [docs/cli.md](docs/cli.md) for all options and more output.
+See [docs/cli.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/cli.md) for all options and more output.
 
 ### Python
 
@@ -144,7 +144,7 @@ print(lookup_bdew_by_market_code("9903445000000")["name"])
 # A&A Stromallianz GmbH
 ```
 
-See [docs/python-api.md](docs/python-api.md) for every method, the return
+See [docs/python-api.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/python-api.md) for every method, the return
 shapes and the error behaviour.
 
 ### Service areas as polygons
@@ -159,9 +159,9 @@ vnbdigital area --postcode 91058 | jq '.features[0].properties'
 vnbdigital area 179 --raw -o tiles/      # undecoded vector tiles
 ```
 
-![ESTW grid area and PLZ 91058 as polygons](docs/images/area-estw-179.png)
+![ESTW grid area and PLZ 91058 as polygons](https://raw.githubusercontent.com/the78mole/vnbdigital-client/main/docs/images/area-estw-179.png)
 
-See [docs/areas.md](docs/areas.md).
+See [docs/areas.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/areas.md).
 
 ### Good to know
 
@@ -261,7 +261,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](https://github.com/the78mole/vnbdigital-client/blob/main/LICENSE) file for details.
 
 ## Author
 
