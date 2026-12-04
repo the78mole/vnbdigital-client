@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+- New `docs/` reference (CLI, Python API, underlying GraphQL / bdew-codes.de endpoints)
+  with output recorded from the live services.
+- README rewritten with a quick start based on real queries; project structure corrected.
+
 ### Fixed
 - `get_operator()` / `get_operator_details()` failed with GraphQL validation errors because
   `vnb_vnb` now returns the `vnb_Entity` interface; the queries now select fields via
