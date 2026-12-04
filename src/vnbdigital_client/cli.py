@@ -7,6 +7,7 @@ from the command line.
 
 import io
 import json
+import math
 import os
 import shutil
 import sys
@@ -804,6 +805,38 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
     return count
 
 
+def _restricted_area() -> Dict[str, Any]:
+    """Nothing to see here."""
+    from shapely import affinity
+    from shapely.geometry import Polygon, mapping
+
+    def ellipse(rx: float, ry: float) -> Any:
+        return Polygon(
+            [(rx * math.cos(a), ry * math.sin(a)) for a in (i * math.pi / 30 for i in range(60))]
+        )
+
+    outline = []
+    for i in range(240):
+        t = i * math.pi / 120
+        y = math.cos(t)
+        x = 0.78 * math.sin(t) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6)
+        outline.append((x, y))
+    shape_ = Polygon(outline)
+    for dx, angle in ((-0.29, -30), (0.29, 30)):
+        shape_ = shape_.difference(
+            affinity.translate(affinity.rotate(ellipse(0.25, 0.115), angle), dx, -0.1)
+        )
+    lat, lon, half_km = 50.1736, 7.0636, 2.0
+    shape_ = affinity.scale(
+        shape_,
+        half_km / (111.32 * math.cos(math.radians(lat))),
+        half_km / 111.32,
+        origin=(0, 0),
+    )
+    shape_ = affinity.translate(shape_, lon, lat)
+    return {"type": "Feature", "properties": {"name": "51"}, "geometry": mapping(shape_)}
+
+
 @main.command()
 @click.argument("operator_id", required=False)
 @click.option("--postcode", "-p", help="Area of a postcode instead of an operator.")
@@ -918,6 +951,15 @@ def area(
     if ascii_art and raw:
         click.echo("Error: --ascii and --raw cannot be combined.", err=True)
         sys.exit(2)
+    if operator_id == "51" and not postcode:
+        try:
+            click.echo(geo.ascii_map([_restricted_area()], width=width or 40), nl=False)
+        except geo.GeoDependencyError:
+            pass
+        click.echo(
+            "Error: operator '51' not found. There is nothing at 50.1736 N, 7.0636 E.", err=True
+        )
+        sys.exit(1)
     volt = None if voltage.lower() == "all" else voltage
     progress = _progress_printer(quiet)
 

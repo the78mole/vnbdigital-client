@@ -375,3 +375,12 @@ def test_printable_strips_control_characters() -> None:
 
     assert _printable("\x1b[31mESTW\x1b[0m\n") == "[31mESTW[0m"
     assert _printable("Stadtwerke Fürth") == "Stadtwerke Fürth"
+
+
+@patch("vnbdigital_client.cli.VNBDigitalClient")
+def test_area_51(cls: MagicMock) -> None:
+    result = CliRunner().invoke(main, ["area", "51"])
+    assert result.exit_code == 1
+    assert "####" in result.output
+    assert "not found" in result.output
+    cls.return_value.get_operator.assert_not_called()
