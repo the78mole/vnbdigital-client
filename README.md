@@ -27,19 +27,67 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 
 ## Installation
 
+For users there is one optional extra, **`geo`** (the other extra, `dev`, is
+for working on the package itself). `geo` adds `shapely` and
+`mapbox-vector-tile`, which `vnbdigital area`, `get_operator_area()` and
+`get_postcode_areas()` need to turn the map tiles into GeoJSON polygons.
+Everything else, including `vnbdigital area --raw`, works without it.
+
+Keep the quotes around `"vnbdigital-client[geo]"`: shells like zsh would
+otherwise read the square brackets as a file pattern.
+
+### As a command-line tool
+
+| Tool | Without polygons | With polygons (`geo`) |
+|---|---|---|
+| uv | `uv tool install vnbdigital-client` | `uv tool install "vnbdigital-client[geo]"` |
+| pipx | `pipx install vnbdigital-client` | `pipx install "vnbdigital-client[geo]"` |
+| uvx (run once, no install) | `uvx --from vnbdigital-client vnbdigital --help` | `uvx --from "vnbdigital-client[geo]" vnbdigital area 179` |
+
+### As a library in your project
+
+| Tool | Without polygons | With polygons (`geo`) |
+|---|---|---|
+| pip | `pip install vnbdigital-client` | `pip install "vnbdigital-client[geo]"` |
+| uv | `uv add vnbdigital-client` | `uv add "vnbdigital-client[geo]"` |
+| Poetry | `poetry add vnbdigital-client` | `poetry add "vnbdigital-client[geo]"` |
+| `pyproject.toml` / `requirements.txt` | `vnbdigital-client` | `vnbdigital-client[geo]` |
+
+### Adding `geo` to an existing installation
+
+Run the install again with the extra:
+
 ```bash
-pip install vnbdigital-client
-# or
-uv add vnbdigital-client
+uv tool install "vnbdigital-client[geo]"       # uv tool: updates the existing tool
+pipx install --force "vnbdigital-client[geo]"  # pipx: --force is needed
+pip install "vnbdigital-client[geo]"           # pip: adds the two packages
 ```
 
-From source:
+Without the extra, `vnbdigital area` stops with:
+
+```text
+Error: Polygon support needs the optional dependencies: pip install "vnbdigital-client[geo]"
+```
+
+Check that it is there, in the environment the package is installed in:
+
+```bash
+uv tool list --show-extras | grep vnbdigital                # uv tool: shows [extras: geo]
+pipx runpip vnbdigital-client show shapely mapbox-vector-tile  # pipx
+python -c "import shapely, mapbox_vector_tile; print('geo ok')"  # pip/uv project: run with that venv's python
+```
+
+### From source
 
 ```bash
 git clone https://github.com/the78mole/vnbdigital-client.git
 cd vnbdigital-client
-uv run vnbdigital --help   # uv creates the venv and installs dependencies
+uv run vnbdigital --help                 # uv creates the venv and installs dependencies
+uv run --extra geo vnbdigital area 179   # with polygon support
+uv sync --extra geo                      # or install the extra into .venv once
 ```
+
+`uv sync --extra dev` (for development) already includes the `geo` packages.
 
 ## Quick start
 
