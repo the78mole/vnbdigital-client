@@ -621,6 +621,87 @@ class VNBDigitalClient:
         result: Dict[str, Any] = data.get("vnb_coordinates", {})
         return result
 
+    # ------------------------------------------------------------------
+    # Service-area polygons (optional extra "geo")
+    # ------------------------------------------------------------------
+
+    def get_operator_area(
+        self,
+        operator_id: str,
+        voltage: Optional[str] = "Niederspannung",
+        detail: str = "coarse",
+        progress: Optional[Any] = None,
+        tile_delay: float = 0.2,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Fetch the service area of an operator as a GeoJSON ``Feature``.
+
+        The area is assembled from the vector tiles behind the operator's
+        ``layerUrl`` (see :mod:`vnbdigital_client.geo`). Needs
+        ``pip install "vnbdigital-client[geo]"``.
+
+        Args:
+            operator_id: vnbdigital operator ID (e.g. ``"179"``).
+            voltage: Only areas of this voltage level (``Niederspannung``,
+                ``Mittelspannung``, ``Hochspannung``); ``None`` for all levels.
+            detail: ``"coarse"`` (zoom 10) or ``"fine"`` (zoom 14 along the border).
+            progress: Optional callback ``(done, total, label)`` after each tile.
+            tile_delay: Minimum pause between tile requests in seconds.
+
+        Returns:
+            GeoJSON ``Feature`` with a ``MultiPolygon`` in WGS84, or ``None``
+            if the operator is unknown. ``geometry`` is ``None`` if the
+            operator has no matching area.
+        """
+        from vnbdigital_client import geo
+
+        op = self.get_operator(operator_id)
+        if op is None:
+            return None
+        if not op.layer_url or not op.bbox:
+            raise RuntimeError(f"Operator {operator_id} has no map layer")
+        return geo.area_feature(
+            op.layer_url,
+            op.bbox,
+            properties={"id": op.id, "name": op.name, "kind": "operator"},
+            operator_id=op.id,
+            voltage=voltage,
+            detail=detail,
+            fetcher=geo.TileFetcher(timeout=self.timeout, delay=tile_delay),
+            progress=progress,
+        )
+
+    def get_postcode_areas(
+        self,
+        postcode: str,
+        detail: str = "coarse",
+        progress: Optional[Any] = None,
+        tile_delay: float = 0.2,
+    ) -> List[Dict[str, Any]]:
+        """
+        Fetch the area of a postcode as GeoJSON ``Feature`` objects.
+
+        Usually one feature; a list because :meth:`search_postcode` can return
+        several areas with the same code. Needs the ``geo`` extra.
+        """
+        from vnbdigital_client import geo
+
+        features = []
+        for pc in self.search_postcode(postcode):
+            if not pc.layer_url or not pc.bbox:
+                continue
+            features.append(
+                geo.area_feature(
+                    pc.layer_url,
+                    pc.bbox,
+                    properties={"id": pc.id, "name": pc.name, "code": pc.code, "kind": "postcode"},
+                    detail=detail,
+                    fetcher=geo.TileFetcher(timeout=self.timeout, delay=tile_delay),
+                    progress=progress,
+                )
+            )
+        return features
+
 
 # ---------------------------------------------------------------------------
 # BDEW code lookup (bdew-codes.de API, independent of VNBDigitalClient)
