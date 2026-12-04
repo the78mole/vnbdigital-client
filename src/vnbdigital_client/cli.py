@@ -807,31 +807,57 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
 
 def _restricted_area(width: int) -> str:
     """Nothing to see here. Pure Python on purpose: works without the geo extra."""
-    from vnbdigital_client.geo import ASCII_SAMPLES, CHAR_ASPECT, render_shares
+    from vnbdigital_client.geo import ASCII_MAX_HEIGHT, ASCII_SAMPLES, CHAR_ASPECT, render_shares
+
+    # Head: 240-gon, symmetric about x = 0; the right half runs from top to chin.
+    head = []
+    for i in range(121):
+        t = i * math.pi / 120
+        y = math.cos(t)
+        head.append((0.78 * math.sin(t) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6), y))
 
     def half_width(y: float) -> float:
-        if abs(y) > 1:
-            return -1.0
-        return float(0.78 * math.sqrt(1 - y * y) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6))
+        for (x0, y0), (x1, y1) in zip(head, head[1:]):
+            if y1 <= y <= y0:
+                return float(x0 + (x1 - x0) * (y - y0) / (y1 - y0)) if y0 != y1 else max(x0, x1)
+        return -1.0
 
-    eyes = [(dx, math.radians(angle)) for dx, angle in ((-0.29, -30), (0.29, 30))]
+    # Eyes: 60-gons, rotated about their centre and moved into place.
+    eyes = []
+    for dx, angle in ((-0.29, -30), (0.29, 30)):
+        a = math.radians(angle)
+        ring = []
+        for k in range(60):
+            u, v = 0.25 * math.cos(k * math.pi / 30), 0.115 * math.sin(k * math.pi / 30)
+            ring.append(
+                (u * math.cos(a) - v * math.sin(a) + dx, u * math.sin(a) + v * math.cos(a) - 0.1)
+            )
+        xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+        eyes.append((ring, min(xs), max(xs), min(ys), max(ys)))
+
+    def in_ring(x: float, y: float, ring: List[Tuple[float, float]]) -> bool:
+        hit = False
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+            if (y0 > y) != (y1 > y) and x < x0 + (x1 - x0) * (y - y0) / (y1 - y0):
+                hit = not hit
+        return hit
 
     def inside(x: float, y: float) -> bool:
         if abs(x) > half_width(y):
             return False
-        for dx, a in eyes:
-            px, py = x - dx, y + 0.1
-            u = px * math.cos(a) + py * math.sin(a)
-            v = -px * math.sin(a) + py * math.cos(a)
-            if (u / 0.25) ** 2 + (v / 0.115) ** 2 <= 1:
+        for ring, x0, x1, y0, y1 in eyes:
+            if x0 <= x <= x1 and y0 <= y <= y1 and in_ring(x, y, ring):
                 return False
         return True
 
     half_km = 2.0
-    x_max = max(half_width(i / 500 - 1) for i in range(1001))
+    x_max = max(x for x, _ in head)
     km_x, km_y = 2 * x_max * half_km, 2 * half_km
     width = max(int(width), 8)
     height = max(1, round(width * km_y / km_x / CHAR_ASPECT))
+    if height > ASCII_MAX_HEIGHT:
+        width = max(1, round(width * ASCII_MAX_HEIGHT / height))
+        height = ASCII_MAX_HEIGHT
     n = ASCII_SAMPLES
     share = []
     for r in range(height):

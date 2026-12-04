@@ -406,3 +406,22 @@ def test_area_ascii_without_geo_extra(cls: MagicMock, _f: MagicMock) -> None:
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)
     assert 'pip install "vnbdigital-client[geo]"' in result.output
+
+
+def test_area_51_output_unchanged() -> None:
+    # Snapshot taken from the former shapely-based rendering.
+    from pathlib import Path
+
+    from vnbdigital_client.cli import _restricted_area
+
+    expected = (Path(__file__).parent / "data" / "area51-w40.txt").read_text()
+    assert _restricted_area(40) == expected
+
+
+def test_area_51_height_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    from vnbdigital_client.cli import _restricted_area
+
+    monkeypatch.setattr(geo, "ASCII_MAX_HEIGHT", 10)
+    lines = _restricted_area(1000).splitlines()
+    assert len(lines) == 10 + 3
+    assert len(lines[0]) < 1000
