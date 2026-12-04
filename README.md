@@ -152,8 +152,6 @@ shapes and the error behaviour.
   [docs/graphql-api.md](docs/graphql-api.md#geodata).
 - The default voltage filter is low + medium voltage. Some points (e.g.
   49.5510,11.1101) return no operator with it, but do with `Hochspannung`.
-- `search_postcode()` is currently broken because vnbdigital.de removed the
-  `vnb_postcodes` query. Use `search()` and take the `POSTCODE` hit instead.
 
 ## Development
 
@@ -224,7 +222,7 @@ vnbdigital-client/
 
 ### Environment Variables
 
-- `VNBDIGITAL_API_URL`: GraphQL endpoint URL for the CLI (default: https://www.vnbdigital.de/gateway/graphql). In Python, pass `VNBDigitalClient(api_url=...)` instead.
+- `VNBDIGITAL_API_URL`: GraphQL endpoint URL (default: https://www.vnbdigital.de/gateway/graphql). Used by the CLI and by `VNBDigitalClient()` when no `api_url` is passed.
 - `BDEW_LOOKUP_URL`: Base URL for bdew-codes.de lookups (default: https://bdew-codes.de)
 
 ### Renovate

@@ -44,7 +44,7 @@ Exit codes: `0` on success, `1` when nothing was found or a request failed,
 | `operator` / `details`: unknown ID | stdout | `Operator '<id>' not found.` |
 | `search`: no hits | stdout | `No results found for '<term>'.` |
 | `bdew`: unknown code | stderr | `Nicht gefunden.` |
-| `bdew`: invalid query | stderr | `Error: '<q>' is not a valid numeric BDEW identifier.` / `… has more than 13 digits.` |
+| `bdew`: invalid query | stderr | `Error: '<q>' is not a valid numeric BDEW identifier.` / `Error: '<q>' must be a 6-7-digit company code or a 13-digit market function code.` |
 
 `batch`, `coordinates`, `nsp` and `msp` exit with `0` even when nothing was
 found.
@@ -301,14 +301,13 @@ Versorgung der Kunden mit Strom, Wärme, Erdgas und Wasser. Die ESTW sind verant
 
   Dienste (4):
     - Ihr Anschluss an das Erlanger Stromnetz
-    - None
-    - None
-    - None
+    - Netzausbauplan
+    - Regionalszenario
+    - Netzdienliche Steuerung
 ```
 
-> **Known issue:** services whose `title` is `null` in the API are printed as
-> `None`. Their name is in `services[].type.name` (here: Netzausbauplan,
-> Regionalszenario, Netzdienliche Steuerung). See `--json`.
+A service without its own `title` is listed by its type name
+(`services[].type.name`).
 
 `--json` prints the raw API object. The `services` list from that call, shortened:
 
@@ -568,8 +567,8 @@ How `QUERY` is handled:
 | Input | Result |
 |---|---|
 | 13 digits | market-function lookup |
-| 1–12 digits | company-code lookup (only 6–7 digits can match; other lengths end with `Nicht gefunden.`, exit `1`) |
-| more than 13 digits, or not a number | `Error: …` on stderr, exit `2` |
+| 6–7 digits | company-code lookup |
+| any other length, or not a number | `Error: …` on stderr, exit `2`, no request is sent |
 
 A company-code lookup downloads the full company list from bdew-codes.de and
 filters it locally, so it takes a few seconds.

@@ -27,10 +27,10 @@ curl -s https://www.vnbdigital.de/gateway/graphql \
 |---|---|---|---|
 | `vnb_search` | `searchTerm: String!` | list of `{_id, title, subtitle, logo{url}, url, type}` | `search()` |
 | `vnb_vnb` | `id: ID!` | `vnb_Entity` interface; select `... on vnb_VNB { … }` | `get_operator()`, `get_operator_details()` |
-| `vnb_postcode` | `id: ID` | postcode with `_id, name, code, bbox, layerUrl, regions(filter), vnbs(filter)` | `search_by_postcode()` |
+| `vnb_postcode` | `id: ID` | postcode with `_id, name, code, bbox, layerUrl, regions(filter), vnbs(filter)` | `search_by_postcode()`, `search_postcode()` |
 | `vnb_coordinates` | `coordinates: String` (`"lat,lon"`) | `{geometry, regions(filter), vnbs(filter)}` | `search_by_coordinates()` |
 | `vnb_community` | `id: ID` | like `vnb_postcode` | in the query text, but no client method uses it yet |
-| ~~`vnb_postcodes`~~ | ~~`code: String!`~~ | removed by vnbdigital.de | `search_postcode()` (broken) |
+| ~~`vnb_postcodes`~~ | ~~`code: String!`~~ | removed by vnbdigital.de | no longer used; `search_postcode()` now combines `vnb_search` and `vnb_postcode` |
 
 `vnb_postcode`, `vnb_coordinates` and `vnb_community` share one query
 (`DETAIL_QUERY` in `client.py`), switched with the `$withPostcode`,

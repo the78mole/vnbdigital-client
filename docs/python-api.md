@@ -23,7 +23,7 @@ client = VNBDigitalClient(api_url=None, timeout=30)
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `api_url` | `https://www.vnbdigital.de/gateway/graphql` | GraphQL endpoint. Note: the client itself does **not** read `VNBDIGITAL_API_URL`; only the CLI does. |
+| `api_url` | `VNBDIGITAL_API_URL` env var, else `https://www.vnbdigital.de/gateway/graphql` | GraphQL endpoint. |
 | `timeout` | `30` | HTTP timeout in seconds, per request. |
 
 No API key or login is needed. Every method sends one or more `POST` requests
@@ -34,12 +34,13 @@ with a JSON GraphQL body.
 - `ConnectionError`: network problem or HTTP status ≥ 400.
 - `RuntimeError("GraphQL errors: …")`: the API answered with an `errors` list,
   e.g. when the schema changed.
-- `ValueError` (`requests.exceptions.JSONDecodeError`): the response body is not
-  JSON, e.g. an HTML error page with status 200.
+- `RuntimeError("Invalid JSON response …")`: the body is not JSON, e.g. an HTML
+  error page with status 200.
+- `RuntimeError("Invalid GraphQL response: missing 'data' object")`: the body is
+  JSON but has no `data` object.
 
-The client does not check the GraphQL envelope further. A JSON answer without
-`data` is treated as empty, so the methods return `None`, `[]` or `{}` as if
-nothing was found.
+"Not found" is therefore never an error: it is `None`, `[]` or a result
+without operators.
 
 | Method | Returns | GraphQL field |
 |---|---|---|
@@ -49,7 +50,7 @@ nothing was found.
 | [`get_operators(ids)`](#get_operatorsoperator_ids) | `dict[str, Operator \| None]` | `vnb_vnb` × n |
 | [`search_by_postcode(postcode_id, …)`](#search_by_postcodepostcode_id-only_napfalse-voltage_typesnone) | `dict` | `vnb_postcode` |
 | [`search_by_coordinates(coords, …)`](#search_by_coordinatescoordinates-only_napfalse-voltage_typesnone) | `dict` | `vnb_coordinates` |
-| [`search_postcode(code)`](#search_postcodepostcode--currently-broken) | ⚠️ broken | `vnb_postcodes` (removed from the API) |
+| [`search_postcode(code)`](#search_postcodepostcode) | `list[Postcode]` | `vnb_search` + `vnb_postcode` |
 
 ---
 
@@ -248,20 +249,27 @@ Returned keys: `geometry`, `regions`, `vnbs` (same shapes as above).
 `geometry` is only the queried point as GeoJSON (`[lon, lat]`). It is **not**
 the service-area polygon; see [Geodata](graphql-api.md#geodata).
 
-### `search_postcode(postcode)`: currently broken
+### `search_postcode(postcode)`
 
-```text
-RuntimeError: GraphQL errors: Cannot query field "vnb_postcodes" on type "Query".
-Did you mean "vnb_postcode", "vnb_contents", or "vnb_opinions"?
-```
-
-vnbdigital.de removed the `vnb_postcodes` query. Use `search()` and take the
-`POSTCODE` result instead:
+Postcode areas whose code is exactly `postcode`. vnbdigital.de no longer has a
+direct lookup by code, so the client runs `search(postcode)`, keeps the
+`POSTCODE` hits with that exact title and fetches each with `vnb_postcode`
+(one extra request per hit).
 
 ```python
-hit = next(r for r in client.search("91058") if r.type == "POSTCODE")
-# hit.id == "soEbJkxB68ZM6Yvdt"; pass it to search_by_postcode()
+for p in client.search_postcode("91058"):
+    print(p.id, p.code, p.name, p.bbox)
+    print(p.layer_url)
+print(client.search_postcode("00000"))
 ```
+
+```text
+soEbJkxB68ZM6Yvdt 91058 Erlangen [10.9734478, 49.5347825, 11.038938800000002, 49.5856132]
+https://www.vnbdigital.de/mapproxy/geoserver?LAYERS=vnbdigital:PostcodeGeoFeatures&PROXY_PARAMS=eyJpZHMiOlsic29FYkpreEI2OFpNNll2ZHQiXX0=
+[]
+```
+
+Pass `p.id` to `search_by_postcode()` to get the operators.
 
 ---
 
@@ -296,8 +304,8 @@ hit = next(r for r in client.search("91058") if r.type == "POSTCODE")
 
 ### `Postcode`
 
-`id`, `name`, `code`, `bbox`, `layer_url`, `raw`. Only returned by
-`search_postcode()`, which is broken at the moment.
+`id`, `name`, `code`, `bbox`, `layer_url`, `raw`. Returned by
+[`search_postcode()`](#search_postcodepostcode).
 
 ---
 

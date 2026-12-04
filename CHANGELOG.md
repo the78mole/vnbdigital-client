@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README rewritten with a quick start based on real queries; project structure corrected.
 
 ### Fixed
+- `search_postcode()` works again: vnbdigital.de removed `vnb_postcodes`, so it now
+  combines `vnb_search` and `vnb_postcode`.
+- `vnbdigital details` shows the service type name for services without a title
+  instead of `None`.
+- `VNBDigitalClient()` reads `VNBDIGITAL_API_URL` when no `api_url` is passed.
+- `vnbdigital bdew` rejects numeric codes that are not 6–7 or 13 digits with exit code 2.
+- The client raises `RuntimeError` for non-JSON responses and responses without a
+  `data` object instead of returning empty results.
 - `get_operator()` / `get_operator_details()` failed with GraphQL validation errors because
   `vnb_vnb` now returns the `vnb_Entity` interface; the queries now select fields via
   `... on vnb_VNB`.
