@@ -181,7 +181,7 @@ def details(ctx: click.Context, operator_id: str, output_format: str, json_flag:
             if services:
                 click.echo(f"\n  Dienste ({len(services)}):")
                 for svc in services:
-                    title = svc.get("title", svc.get("type", {}).get("name", "N/A"))
+                    title = svc.get("title") or (svc.get("type") or {}).get("name") or "N/A"
                     click.echo(f"    - {title}")
             # Documents
             documents = op.raw.get("documents", [])
@@ -694,8 +694,12 @@ def bdew(
         if len(q) == 13:
             click.echo(f"Suche BDEW-Code {q} …", err=True)
             result = lookup_bdew_by_market_code(q, base_url=bdew_url)
-        elif len(q) > 13:
-            click.echo(f"Error: '{q}' has more than 13 digits.", err=True)
+        elif len(q) not in (6, 7):
+            click.echo(
+                f"Error: '{q}' must be a 6-7-digit company code or a 13-digit "
+                "market function code.",
+                err=True,
+            )
             sys.exit(2)
         else:
             click.echo(f"Suche Unternehmen {q} …", err=True)

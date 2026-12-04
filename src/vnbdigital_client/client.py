@@ -179,9 +179,9 @@ query ($id: ID!) {
 }
 """
 
-SEARCH_POSTCODE_QUERY = """
-query ($code: String!) {
-  vnb_postcodes(code: $code) {
+POSTCODE_QUERY = """
+query ($id: ID) {
+  vnb_postcode(id: $id) {
     _id
     name
     code
@@ -190,6 +190,10 @@ query ($code: String!) {
   }
 }
 """
+
+# Kept for backward compatibility. vnbdigital.de removed ``vnb_postcodes``;
+# :meth:`VNBDigitalClient.search_postcode` now uses ``vnb_search`` + ``vnb_postcode``.
+SEARCH_POSTCODE_QUERY = POSTCODE_QUERY
 
 VNB_SEARCH_QUERY = """
 query ($searchTerm: String!) {
@@ -298,7 +302,9 @@ class VNBDigitalClient:
     Verteilnetzbetreiber (grid operators) by their BDEW code / ID.
 
     Args:
-        api_url: The GraphQL API endpoint URL.
+        api_url: The GraphQL API endpoint URL. Defaults to the
+            ``VNBDIGITAL_API_URL`` environment variable, then to
+            :attr:`DEFAULT_API_URL`.
         timeout: HTTP request timeout in seconds.
 
     Example::
@@ -316,7 +322,7 @@ class VNBDigitalClient:
         timeout: int = 30,
     ) -> None:
         """Initialize the vnbdigital client."""
-        self.api_url = api_url or self.DEFAULT_API_URL
+        self.api_url = api_url or os.environ.get("VNBDIGITAL_API_URL") or self.DEFAULT_API_URL
         self.timeout = timeout
 
     # ------------------------------------------------------------------
@@ -328,7 +334,8 @@ class VNBDigitalClient:
 
         Raises:
             ConnectionError: On network / HTTP errors.
-            RuntimeError: When the GraphQL response contains errors.
+            RuntimeError: When the response is not valid JSON, has no ``data``
+                object, or contains GraphQL errors.
         """
         payload: Dict[str, Any] = {"query": query}
         if variables:
@@ -345,13 +352,24 @@ class VNBDigitalClient:
         except requests.RequestException as exc:
             raise ConnectionError(f"HTTP request failed: {exc}") from exc
 
-        result = response.json()
+        try:
+            result = response.json()
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid JSON response from {self.api_url}: {exc}") from exc
 
-        if "errors" in result:
-            messages = "; ".join(e.get("message", str(e)) for e in result["errors"])
+        if not isinstance(result, dict):
+            raise RuntimeError("Invalid GraphQL response: expected a JSON object")
+
+        if result.get("errors"):
+            messages = "; ".join(
+                e.get("message", str(e)) if isinstance(e, dict) else str(e)
+                for e in result["errors"]
+            )
             raise RuntimeError(f"GraphQL errors: {messages}")
 
-        data: Dict[str, Any] = result.get("data", {})
+        data = result.get("data")
+        if not isinstance(data, dict):
+            raise RuntimeError("Invalid GraphQL response: missing 'data' object")
         return data
 
     @staticmethod
@@ -484,17 +502,27 @@ class VNBDigitalClient:
         """
         Search for postal code areas by their code.
 
+        vnbdigital.de no longer offers a direct lookup by code, so this runs
+        :meth:`search`, keeps the ``POSTCODE`` hits whose title equals
+        *postcode*, and fetches each one with ``vnb_postcode``.
+
         Args:
             postcode: The postal code to search for (e.g. "90158").
 
         Returns:
             List of :class:`Postcode` objects matching the search.
         """
-        data = self._execute(SEARCH_POSTCODE_QUERY, variables={"code": postcode})
-        postcodes_data = data.get("vnb_postcodes", [])
+        code = postcode.strip()
+        hits = [
+            r for r in self.search(code) if r.type.upper() == "POSTCODE" and r.title.strip() == code
+        ]
 
         results = []
-        for pc in postcodes_data:
+        for hit in hits:
+            data = self._execute(POSTCODE_QUERY, variables={"id": hit.id})
+            pc = data.get("vnb_postcode")
+            if not pc:
+                continue
             results.append(
                 Postcode(
                     id=pc["_id"],

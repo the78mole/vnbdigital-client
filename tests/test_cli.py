@@ -104,6 +104,43 @@ class TestCLI:
         assert "42" in result.output
 
     @patch("vnbdigital_client.cli.VNBDigitalClient")
+    def test_details_service_without_title_uses_type_name(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        """A service with title null is shown by its type name, not as 'None'."""
+        detailed = Operator(
+            id="179",
+            name="ESTW - Erlanger Stadtwerke AG",
+            raw={
+                "_id": "179",
+                "services": [
+                    {"type": {"name": "Netzanschluss"}, "title": "Ihr Anschluss"},
+                    {"type": {"name": "Netzausbauplan"}, "title": None},
+                ],
+                "documents": [],
+            },
+        )
+        mock_client = MagicMock()
+        mock_client.get_operator_details.return_value = detailed
+        mock_client_class.return_value = mock_client
+
+        result = CliRunner().invoke(main, ["details", "179"])
+
+        assert result.exit_code == 0
+        assert "- Ihr Anschluss" in result.output
+        assert "- Netzausbauplan" in result.output
+        assert "None" not in result.output
+
+    @patch("vnbdigital_client.cli.lookup_bdew_by_company_code")
+    def test_bdew_rejects_unsupported_lengths(self, mock_lookup: MagicMock) -> None:
+        """Codes that are neither 6-7 nor 13 digits exit with 2 without a lookup."""
+        runner = CliRunner()
+        for q in ["12345", "12345678", "123456789012", "12345678901234", "abc"]:
+            result = runner.invoke(main, ["bdew", q])
+            assert result.exit_code == 2, q
+        mock_lookup.assert_not_called()
+
+    @patch("vnbdigital_client.cli.VNBDigitalClient")
     def test_batch_command(self, mock_client_class: MagicMock) -> None:
         """Test batch command."""
         mock_client = MagicMock()

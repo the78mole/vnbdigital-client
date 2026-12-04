@@ -166,44 +166,102 @@ class TestVNBDigitalClient:
 
     @patch("vnbdigital_client.client.requests.post")
     def test_search_postcode(self, mock_post: MagicMock) -> None:
-        """Test search_postcode returns list of Postcode objects."""
-        mock_response = MagicMock()
-        mock_response.json.return_value = {
+        """search_postcode uses vnb_search, keeps exact POSTCODE hits, then vnb_postcode."""
+        search_resp = MagicMock()
+        search_resp.json.return_value = {
             "data": {
-                "vnb_postcodes": [
+                "vnb_search": [
                     {
                         "_id": "soEbJkxB68ZM6Yvdt",
-                        "name": "Erlangen",
-                        "code": "90158",
-                        "bbox": [10.9, 49.5, 11.1, 49.6],
-                        "layerUrl": "https://www.vnbdigital.de/geoserver/postcode_90158/wms",
-                    }
+                        "title": "91058",
+                        "subtitle": "Erlangen",
+                        "logo": None,
+                        "url": "/overview?postcodeId=soEbJkxB68ZM6Yvdt",
+                        "type": "POSTCODE",
+                    },
+                    {
+                        "_id": "DEPLZ00000007053",
+                        "title": "91058",
+                        "subtitle": "Bayern",
+                        "logo": None,
+                        "url": "/overview?coordinates=49.56,11.0",
+                        "type": "LOCATION",
+                    },
+                    {
+                        "_id": "other",
+                        "title": "91059",
+                        "subtitle": "X",
+                        "logo": None,
+                        "url": "/overview?postcodeId=other",
+                        "type": "POSTCODE",
+                    },
                 ]
             }
         }
-        mock_response.raise_for_status = MagicMock()
-        mock_post.return_value = mock_response
+        detail_resp = MagicMock()
+        detail_resp.json.return_value = {
+            "data": {
+                "vnb_postcode": {
+                    "_id": "soEbJkxB68ZM6Yvdt",
+                    "name": "Erlangen",
+                    "code": "91058",
+                    "bbox": [10.97, 49.53, 11.04, 49.59],
+                    "layerUrl": "https://www.vnbdigital.de/mapproxy/geoserver?LAYERS=x",
+                }
+            }
+        }
+        mock_post.side_effect = [search_resp, detail_resp]
 
         client = VNBDigitalClient()
-        postcodes = client.search_postcode("90158")
+        postcodes = client.search_postcode("91058")
 
         assert len(postcodes) == 1
         assert postcodes[0].id == "soEbJkxB68ZM6Yvdt"
-        assert postcodes[0].code == "90158"
+        assert postcodes[0].code == "91058"
         assert postcodes[0].name == "Erlangen"
-        assert postcodes[0].bbox == [10.9, 49.5, 11.1, 49.6]
+        assert postcodes[0].bbox == [10.97, 49.53, 11.04, 49.59]
+        assert mock_post.call_count == 2
+        second = mock_post.call_args_list[1].kwargs["json"]
+        assert "vnb_postcode(" in second["query"]
+        assert "vnb_postcodes" not in second["query"]
+        assert second["variables"] == {"id": "soEbJkxB68ZM6Yvdt"}
 
     @patch("vnbdigital_client.client.requests.post")
     def test_search_postcode_not_found(self, mock_post: MagicMock) -> None:
-        """Test search_postcode returns empty list for unknown postcode."""
+        """search_postcode returns an empty list when no POSTCODE hit matches."""
         mock_response = MagicMock()
-        mock_response.json.return_value = {"data": {"vnb_postcodes": []}}
-        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = {"data": {"vnb_search": []}}
         mock_post.return_value = mock_response
 
         client = VNBDigitalClient()
-        postcodes = client.search_postcode("99999")
-        assert postcodes == []
+        assert client.search_postcode("99999") == []
+        assert mock_post.call_count == 1
+
+    def test_client_reads_api_url_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """VNBDIGITAL_API_URL is used when no api_url is passed."""
+        monkeypatch.setenv("VNBDIGITAL_API_URL", "https://example.test/graphql")
+        assert VNBDigitalClient().api_url == "https://example.test/graphql"
+        assert VNBDigitalClient(api_url="https://x.test/g").api_url == "https://x.test/g"
+
+    @patch("vnbdigital_client.client.requests.post")
+    def test_invalid_json_raises_runtime_error(self, mock_post: MagicMock) -> None:
+        """A non-JSON body raises RuntimeError instead of a raw decode error."""
+        mock_response = MagicMock()
+        mock_response.json.side_effect = ValueError("Expecting value")
+        mock_post.return_value = mock_response
+
+        with pytest.raises(RuntimeError, match="Invalid JSON response"):
+            VNBDigitalClient().get_operator("179")
+
+    @patch("vnbdigital_client.client.requests.post")
+    def test_missing_data_raises_runtime_error(self, mock_post: MagicMock) -> None:
+        """A JSON body without a data object is not mistaken for 'not found'."""
+        mock_response = MagicMock()
+        mock_response.json.return_value = {"message": "gateway timeout"}
+        mock_post.return_value = mock_response
+
+        with pytest.raises(RuntimeError, match="missing 'data'"):
+            VNBDigitalClient().search("91058")
 
     @patch("vnbdigital_client.client.requests.post")
     def test_search_by_postcode(self, mock_post: MagicMock) -> None:
