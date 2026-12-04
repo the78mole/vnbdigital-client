@@ -263,7 +263,7 @@ class TestAreaCommand:
         result = CliRunner().invoke(main, ["area", "179", "-o", str(out)])
         assert result.exit_code == 0, result.output
         assert json.loads(out.read_text())["features"][0]["properties"]["id"] == "179"
-        assert "Kacheln (coarse): 1/1" in result.stderr
+        assert "Kacheln (coarse): 1/1" in result.output
 
     @patch("vnbdigital_client.geo.TileFetcher", return_value=FakeFetcher())
     @patch("vnbdigital_client.cli.VNBDigitalClient")
@@ -306,4 +306,4 @@ class TestAreaCommand:
         self._client(cls).get_operator.return_value = None
         result = CliRunner().invoke(main, ["area", "0"])
         assert result.exit_code == 1
-        assert "not found" in result.stderr
+        assert "not found" in result.output
