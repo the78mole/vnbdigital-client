@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `vnbdigital area -a/--ascii` shows the area as rough ASCII art on the console
+  (`-w/--width` sets the width); `vnbdigital_client.geo.ascii_map()` renders it.
 - `vnbdigital area`: service area of an operator (`OPERATOR_ID`, `--voltage`) or postcode
   (`--postcode`) as GeoJSON, to stdout or `-o FILE`; `--detail fine` refines the border
   with zoom-14 tiles; `--raw` writes the undecoded vector tiles (directory or tar stream),

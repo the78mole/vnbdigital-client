@@ -181,6 +181,44 @@ class TestAreaFeature:
         assert tiles[0][3] == fetcher.tile
 
 
+class TestAsciiMap:
+    def _square(self, w: float, s: float, e: float, n: float) -> Any:
+        ring = [[w, s], [e, s], [e, n], [w, n], [w, s]]
+        return {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}}
+
+    def test_full_square(self) -> None:
+        # 0.1 deg lat ~ 0.1 deg lon * cos(0) -> square, 20 wide -> 10 rows
+        art = geo.ascii_map([self._square(0, 0, 0.1, 0.1)], width=20)
+        lines = art.splitlines()
+        assert lines[0] == lines[11] == "+" + "-" * 20 + "+"
+        assert all(line == "|" + "#" * 20 + "|" for line in lines[1:11])
+        assert lines[12].startswith("North up")
+
+    def test_shades_and_gaps(self) -> None:
+        feats = [self._square(0, 0, 0.1, 0.1), self._square(0.2, 0, 0.3, 0.1)]
+        art = geo.ascii_map(feats, width=30)
+        row = art.splitlines()[5]
+        assert row.startswith("|#") and row.endswith("#|")
+        assert " " * 5 in row  # the gap between the two squares
+
+    def test_no_geometry(self) -> None:
+        assert geo.ascii_map([{"type": "Feature", "geometry": None}]) == ""
+        empty = {"type": "MultiPolygon", "coordinates": []}
+        assert geo.ascii_map([{"type": "Feature", "geometry": empty}]) == ""
+
+    def test_shade_thresholds(self) -> None:
+        # One row of 8 cells, 0.1 deg each. The first cell is half covered
+        # (8 of 16 samples inside) and must show ":", not "+".
+        half = self._square(0, 0, 0.05, 0.1)
+        strip = self._square(0, 0, 0.8, 0.0001)  # widens the bounds, hits no sample
+        row = geo.ascii_map([half, strip], width=8).splitlines()[1]
+        assert row == "|:       |"
+
+    def test_tall_narrow_area_is_capped(self) -> None:
+        art = geo.ascii_map([self._square(0, 0, 0.00001, 1.0)], width=80)
+        assert len(art.splitlines()) == geo.ASCII_MAX_HEIGHT + 3
+
+
 class TestTileFetcher:
     @patch("vnbdigital_client.geo.requests.Session")
     def test_fetch_builds_wms_request(self, session_cls: MagicMock) -> None:
@@ -293,6 +331,28 @@ class TestAreaCommand:
         assert result.exit_code == 0
         assert result.stdout_bytes == make_tile()
 
+    @patch("vnbdigital_client.geo.TileFetcher", return_value=FakeFetcher())
+    @patch("vnbdigital_client.cli.VNBDigitalClient")
+    def test_area_ascii_stdout(self, cls: MagicMock, _f: MagicMock) -> None:
+        self._client(cls)
+        result = CliRunner().invoke(main, ["area", "179", "-a", "-w", "20", "-q"])
+        assert result.exit_code == 0, result.output
+        lines = result.stdout.splitlines()
+        assert lines[0] == "ESTW"
+        assert lines[1] == "+" + "-" * 20 + "+"
+        assert "#" in result.stdout
+        assert "FeatureCollection" not in result.stdout
+
+    @patch("vnbdigital_client.geo.TileFetcher", return_value=FakeFetcher())
+    @patch("vnbdigital_client.cli.VNBDigitalClient")
+    def test_area_ascii_with_file(self, cls: MagicMock, _f: MagicMock, tmp_path: Any) -> None:
+        self._client(cls)
+        out = tmp_path / "estw.geojson"
+        result = CliRunner().invoke(main, ["area", "179", "--ascii", "-o", str(out), "-q"])
+        assert result.exit_code == 0, result.output
+        assert json.loads(out.read_text())["type"] == "FeatureCollection"
+        assert "#" in result.stdout
+
     @patch("vnbdigital_client.cli.VNBDigitalClient")
     def test_area_argument_errors(self, cls: MagicMock) -> None:
         self._client(cls)
@@ -300,6 +360,7 @@ class TestAreaCommand:
         assert runner.invoke(main, ["area"]).exit_code == 2
         assert runner.invoke(main, ["area", "179", "--postcode", "91058"]).exit_code == 2
         assert runner.invoke(main, ["area", "179", "--tile", "10/1/1"]).exit_code == 2
+        assert runner.invoke(main, ["area", "179", "--raw", "-a"]).exit_code == 2
 
     @patch("vnbdigital_client.cli.VNBDigitalClient")
     def test_area_unknown_operator(self, cls: MagicMock) -> None:
@@ -307,3 +368,19 @@ class TestAreaCommand:
         result = CliRunner().invoke(main, ["area", "0"])
         assert result.exit_code == 1
         assert "not found" in result.output
+
+
+def test_printable_strips_control_characters() -> None:
+    from vnbdigital_client.cli import _printable
+
+    assert _printable("\x1b[31mESTW\x1b[0m\n") == "[31mESTW[0m"
+    assert _printable("Stadtwerke Fürth") == "Stadtwerke Fürth"
+
+
+@patch("vnbdigital_client.cli.VNBDigitalClient")
+def test_area_51(cls: MagicMock) -> None:
+    result = CliRunner().invoke(main, ["area", "51"])
+    assert result.exit_code == 1
+    assert "####" in result.output
+    assert "not found" in result.output
+    cls.return_value.get_operator.assert_not_called()

@@ -7,10 +7,13 @@ from the command line.
 
 import io
 import json
+import math
 import os
+import shutil
 import sys
 import tarfile
 import time
+import unicodedata
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, cast
 from urllib.parse import parse_qs, urlparse
 
@@ -764,6 +767,11 @@ def _progress_printer(quiet: bool) -> Optional[Callable[[int, int, str], None]]:
     return show
 
 
+def _printable(text: str) -> str:
+    """Drop control characters (e.g. ANSI escapes) from text that came from the API."""
+    return "".join(ch for ch in text if unicodedata.category(ch)[0] != "C")
+
+
 def _write_text(text: str, output: str) -> None:
     if output == "-":
         click.echo(text, nl=False)
@@ -795,6 +803,38 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
         count += 1
     click.echo(f"{count} Kacheln geschrieben nach {output}/<z>/<x>/<y>.mvt", err=True)
     return count
+
+
+def _restricted_area() -> Dict[str, Any]:
+    """Nothing to see here."""
+    from shapely import affinity
+    from shapely.geometry import Polygon, mapping
+
+    def ellipse(rx: float, ry: float) -> Any:
+        return Polygon(
+            [(rx * math.cos(a), ry * math.sin(a)) for a in (i * math.pi / 30 for i in range(60))]
+        )
+
+    outline = []
+    for i in range(240):
+        t = i * math.pi / 120
+        y = math.cos(t)
+        x = 0.78 * math.sin(t) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6)
+        outline.append((x, y))
+    shape_ = Polygon(outline)
+    for dx, angle in ((-0.29, -30), (0.29, 30)):
+        shape_ = shape_.difference(
+            affinity.translate(affinity.rotate(ellipse(0.25, 0.115), angle), dx, -0.1)
+        )
+    lat, lon, half_km = 50.1736, 7.0636, 2.0
+    shape_ = affinity.scale(
+        shape_,
+        half_km / (111.32 * math.cos(math.radians(lat))),
+        half_km / 111.32,
+        origin=(0, 0),
+    )
+    shape_ = affinity.translate(shape_, lon, lat)
+    return {"type": "Feature", "properties": {"name": "51"}, "geometry": mapping(shape_)}
 
 
 @main.command()
@@ -838,6 +878,20 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
     metavar="Z/X/Y",
     help="With --raw: fetch only this one tile and write its bytes as they are.",
 )
+@click.option(
+    "--ascii",
+    "-a",
+    "ascii_art",
+    is_flag=True,
+    help="Show the area as rough ASCII art on stdout. Without -o, this replaces "
+    "the GeoJSON; with -o FILE, the GeoJSON still goes to FILE.",
+)
+@click.option(
+    "--width",
+    "-w",
+    type=click.IntRange(8, 1000),
+    help="Width of the ASCII art in characters (default: terminal width, at most 100).",
+)
 @click.option("--quiet", "-q", is_flag=True, help="No progress messages on stderr.")
 @click.option(
     "--delay",
@@ -857,6 +911,8 @@ def area(
     raw: bool,
     zoom: int,
     tile: Optional[str],
+    ascii_art: bool,
+    width: Optional[int],
     quiet: bool,
     delay: float,
 ) -> None:
@@ -865,7 +921,9 @@ def area(
 
     The API itself only returns a bounding box. The polygon is assembled from
     the vector tiles that the vnbdigital.de map uses and written as a GeoJSON
-    FeatureCollection (WGS84, [lon, lat]). Needs the "geo" extra:
+    FeatureCollection (WGS84, [lon, lat]). With --ascii, a rough ASCII map
+    replaces the GeoJSON on stdout (with -o FILE, the GeoJSON still goes to
+    FILE). Needs the "geo" extra:
     pip install "vnbdigital-client[geo]" (not needed for --raw).
 
     \b
@@ -878,6 +936,8 @@ def area(
         vnbdigital area 179 --raw -o tiles/
         vnbdigital area 179 --raw | tar t
         vnbdigital area 179 --raw --tile 10/543/349 > tile.mvt
+        vnbdigital area 179 -a
+        vnbdigital area 179 -a -o estw.geojson
     """
     from vnbdigital_client import geo
 
@@ -888,6 +948,18 @@ def area(
     if tile and not raw:
         click.echo("Error: --tile needs --raw.", err=True)
         sys.exit(2)
+    if ascii_art and raw:
+        click.echo("Error: --ascii and --raw cannot be combined.", err=True)
+        sys.exit(2)
+    if operator_id == "51" and not postcode:
+        try:
+            click.echo(geo.ascii_map([_restricted_area()], width=width or 40), nl=False)
+        except geo.GeoDependencyError:
+            pass
+        click.echo(
+            "Error: operator '51' not found. There is nothing at 50.1736 N, 7.0636 E.", err=True
+        )
+        sys.exit(1)
     volt = None if voltage.lower() == "all" else voltage
     progress = _progress_printer(quiet)
 
@@ -963,6 +1035,15 @@ def area(
         if all(f["geometry"] is None for f in features):
             click.echo("Warning: no matching area found in the tiles.", err=True)
         collection = {"type": "FeatureCollection", "features": features}
+        if ascii_art:
+            if output != "-":
+                _write_text(json.dumps(collection, ensure_ascii=False) + "\n", output)
+            if width is None:
+                width = min(shutil.get_terminal_size((80, 24)).columns - 2, 100)
+            names = ", ".join(_printable(str(f["properties"].get("name", ""))) for f in features)
+            art = geo.ascii_map(features, width=width)
+            click.echo(f"{names}\n{art}" if art else f"{names}: no area found.", nl=not art)
+            return
         _write_text(json.dumps(collection, ensure_ascii=False) + "\n", output)
 
     except geo.GeoDependencyError as e:

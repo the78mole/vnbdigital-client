@@ -123,6 +123,8 @@ matching postcode area for `--postcode`). Shortened:
 | `--raw` | | Undecoded vector tiles instead of GeoJSON. |
 | `--zoom` | `10` | Zoom level for `--raw`. |
 | `--tile Z/X/Y` | | With `--raw`: only this tile. |
+| `-a, --ascii` | | Rough ASCII art of the area on stdout (see below). |
+| `-w, --width` | terminal, max. 100 | Width of the ASCII art in characters. |
 | `-q, --quiet` | | No progress on stderr. |
 | `--delay` | `0.2` | Pause between tile requests in seconds. |
 
@@ -149,6 +151,64 @@ An operator's tiles contain one feature per voltage combination, with a
 `--voltage` keeps only features that contain that level. Example: N-ERGIE high
 voltage (`vnbdigital area 479 --voltage Hochspannung`) gave 31 polygons with
 25 107 points in 9 s.
+
+## ASCII preview (`-a`, `--ascii`)
+
+A quick look at the area without a map viewer. Without `-o`, the ASCII art
+replaces the GeoJSON on stdout. With `-o FILE`, the GeoJSON goes to the file
+and the ASCII art to stdout.
+
+```console
+$ vnbdigital area 179 -a -w 50 -q
+ESTW - Erlanger Stadtwerke AG
++--------------------------------------------------+
+|    ::.                                           |
+|   :###++:                                        |
+|:.:#######.. .                                    |
+|.#############+:                                  |
+| :++::+########.                                  |
+| .:::+#########+.                                 |
+| .++###############+.                             |
+|  .+#################.     ..:+.                  |
+|  .+#################+:::.++###:     .++::+:.     |
+|   .############################++++:######+:::.  |
+|    +##########################################+. |
+|    :##########################################+. |
+|    +##########################################+. |
+|    ###########################################+:.|
+|   .##########################################:.  |
+|   .#######################################+..    |
+|    +######################################.      |
+|   .+#####################################+       |
+|   :######################################:       |
+| .:+######################################.       |
+|.+########################################        |
+|:#########################################.       |
+|.+#####+##################################:       |
+|  .. ...##################################+.      |
+|       :##################################:       |
+|      .###################################.       |
+|       :##################################+.      |
+|      .+###################################+.     |
+|       +#############+####++++############::.     |
+|      :#############+. .::+    ..::+#::+#+.       |
+|      ::..::++##++++.               .   ..        |
++--------------------------------------------------+
+North up, 10.0 x 12.6 km, 1 char = 0.20 km wide
+```
+
+The shade of a character shows how much of its rectangle lies inside the
+area: `#` all of it, `+` most, `:` about half, `.` a little, blank nothing.
+The proportions are true to scale (north up, characters counted twice as high
+as wide), and the last line gives the size and the scale. Several features,
+such as `--voltage all` or a postcode with several areas, are drawn as one.
+
+```console
+$ vnbdigital area --postcode 91058 -a            # terminal width
+$ vnbdigital area 179 -a -o estw.geojson         # GeoJSON to file, preview on screen
+```
+
+`--ascii` cannot be combined with `--raw`.
 
 ## Raw tiles (`--raw`)
 
