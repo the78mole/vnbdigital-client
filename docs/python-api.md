@@ -293,6 +293,8 @@ trade-off, raw tiles and a picture.
 >>> f = client.get_operator_area("179")
 >>> f["properties"]["tiles"], f["geometry"]["type"], len(f["geometry"]["coordinates"])
 (2, 'MultiPolygon', 1)
+>>> from vnbdigital_client.geo import ascii_map
+>>> print(ascii_map([f], width=50))   # rough ASCII art, as in `vnbdigital area -a`
 ```
 
 ---

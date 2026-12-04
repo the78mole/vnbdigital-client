@@ -507,6 +507,8 @@ $ vnbdigital area 179 -q | jq -c '.features[0].geometry.type, .features[0].prope
 2
 $ vnbdigital area 179 --detail fine -o estw.geojson
 $ vnbdigital area --postcode 91058 -o 91058.geojson
+$ vnbdigital area 179 -a                       # rough ASCII art on the console
+$ vnbdigital area 179 -a -o estw.geojson       # GeoJSON to file, ASCII art on stdout
 $ vnbdigital area 179 --raw -o tiles/          # z/x/y.mvt files
 $ vnbdigital area 179 --raw -q | tar t         # same as tar stream on stdout
 $ vnbdigital area 179 --raw --tile 10/543/349 > tile.mvt

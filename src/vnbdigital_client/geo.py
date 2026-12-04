@@ -457,3 +457,80 @@ def raw_tiles(
         if progress:
             progress(i, len(tiles), f"zoom {zoom}")
         yield zoom, x, y, data
+
+
+# ---------------------------------------------------------------------------
+# ASCII preview
+# ---------------------------------------------------------------------------
+
+ASCII_SHADES = " .:+#"
+ASCII_SAMPLES = 4  # sample points per cell and axis (4 x 4 = 16 per character)
+CHAR_ASPECT = 2.0  # a terminal character is about twice as high as wide
+
+
+def ascii_map(features: Sequence[Dict[str, Any]], width: int = 72) -> str:
+    """Render GeoJSON features as a rough ASCII map for the terminal.
+
+    Every character stands for a small rectangle of the area. Its shade says
+    how much of that rectangle lies inside the area: ``#`` full, ``+`` mostly,
+    ``:`` half, ``.`` a little, blank none. The map keeps the real proportions
+    (longitude is scaled by ``cos(latitude)``, and characters are assumed to be
+    twice as high as wide). North is up.
+
+    Args:
+        features: GeoJSON ``Feature`` dicts, as returned by :func:`area_feature`.
+            Features without a geometry are skipped.
+        width: Width of the map in characters, without the frame.
+
+    Returns:
+        The framed map with a scale line, ending in a newline. An empty string
+        if no feature has a geometry.
+    """
+    _require_geo()
+    import numpy as np
+    import shapely
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+
+    geoms = [shape(f["geometry"]) for f in features if f.get("geometry")]
+    if not geoms:
+        return ""
+    geom = unary_union(geoms)
+    west, south, east, north = geom.bounds
+    mid_lat = math.radians((south + north) / 2)
+    kx = math.cos(mid_lat)
+    width = max(int(width), 8)
+    span_x = max((east - west) * kx, 1e-9)
+    span_y = max(north - south, 1e-9)
+    height = max(1, round(width * span_y / span_x / CHAR_ASPECT))
+
+    shapely.prepare(geom)
+    n = ASCII_SAMPLES
+    cell_w = (east - west) / width
+    cell_h = (north - south) / height
+    offs = (np.arange(n) + 0.5) / n
+    # Sample point grid: rows from north to south, columns from west to east.
+    xs = west + (np.arange(width)[:, None] + offs[None, :]).ravel() * cell_w
+    ys = north - (np.arange(height)[:, None] + offs[None, :]).ravel() * cell_h
+    gx, gy = np.meshgrid(xs, ys)
+    inside = shapely.contains_xy(geom, gx, gy).reshape(height, n, width, n)
+    share = inside.mean(axis=(1, 3))
+
+    last = len(ASCII_SHADES) - 1
+    lines = []
+    for row in share:
+        chars = []
+        for s in row:
+            if s <= 0:
+                chars.append(ASCII_SHADES[0])
+            elif s >= 1:
+                chars.append(ASCII_SHADES[last])
+            else:
+                chars.append(ASCII_SHADES[min(last - 1, 1 + int(s * (last - 1)))])
+        lines.append("|" + "".join(chars).rstrip().ljust(width) + "|")
+
+    km_x = span_x * 111.32
+    km_y = span_y * 111.32
+    border = "+" + "-" * width + "+"
+    caption = f"North up, {km_x:.1f} x {km_y:.1f} km, 1 char = {km_x / width:.2f} km wide"
+    return "\n".join([border, *lines, border, caption]) + "\n"

@@ -8,6 +8,7 @@ from the command line.
 import io
 import json
 import os
+import shutil
 import sys
 import tarfile
 import time
@@ -838,6 +839,20 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
     metavar="Z/X/Y",
     help="With --raw: fetch only this one tile and write its bytes as they are.",
 )
+@click.option(
+    "--ascii",
+    "-a",
+    "ascii_art",
+    is_flag=True,
+    help="Show the area as rough ASCII art on stdout. Without -o, this replaces "
+    "the GeoJSON; with -o FILE, the GeoJSON still goes to FILE.",
+)
+@click.option(
+    "--width",
+    "-w",
+    type=click.IntRange(8, 1000),
+    help="Width of the ASCII art in characters (default: terminal width, at most 100).",
+)
 @click.option("--quiet", "-q", is_flag=True, help="No progress messages on stderr.")
 @click.option(
     "--delay",
@@ -857,6 +872,8 @@ def area(
     raw: bool,
     zoom: int,
     tile: Optional[str],
+    ascii_art: bool,
+    width: Optional[int],
     quiet: bool,
     delay: float,
 ) -> None:
@@ -878,6 +895,8 @@ def area(
         vnbdigital area 179 --raw -o tiles/
         vnbdigital area 179 --raw | tar t
         vnbdigital area 179 --raw --tile 10/543/349 > tile.mvt
+        vnbdigital area 179 -a
+        vnbdigital area 179 -a -o estw.geojson
     """
     from vnbdigital_client import geo
 
@@ -887,6 +906,9 @@ def area(
         sys.exit(2)
     if tile and not raw:
         click.echo("Error: --tile needs --raw.", err=True)
+        sys.exit(2)
+    if ascii_art and raw:
+        click.echo("Error: --ascii and --raw cannot be combined.", err=True)
         sys.exit(2)
     volt = None if voltage.lower() == "all" else voltage
     progress = _progress_printer(quiet)
@@ -963,6 +985,15 @@ def area(
         if all(f["geometry"] is None for f in features):
             click.echo("Warning: no matching area found in the tiles.", err=True)
         collection = {"type": "FeatureCollection", "features": features}
+        if ascii_art:
+            if output != "-":
+                _write_text(json.dumps(collection, ensure_ascii=False) + "\n", output)
+            if width is None:
+                width = min(shutil.get_terminal_size((80, 24)).columns - 2, 100)
+            names = ", ".join(str(f["properties"].get("name", "")) for f in features)
+            art = geo.ascii_map(features, width=width)
+            click.echo(f"{names}\n{art}" if art else f"{names}: no area found.", nl=not art)
+            return
         _write_text(json.dumps(collection, ensure_ascii=False) + "\n", output)
 
     except geo.GeoDependencyError as e:
