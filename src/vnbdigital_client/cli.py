@@ -888,7 +888,9 @@ def area(
 
     The API itself only returns a bounding box. The polygon is assembled from
     the vector tiles that the vnbdigital.de map uses and written as a GeoJSON
-    FeatureCollection (WGS84, [lon, lat]). Needs the "geo" extra:
+    FeatureCollection (WGS84, [lon, lat]). With --ascii, a rough ASCII map
+    replaces the GeoJSON on stdout (with -o FILE, the GeoJSON still goes to
+    FILE). Needs the "geo" extra:
     pip install "vnbdigital-client[geo]" (not needed for --raw).
 
     \b
