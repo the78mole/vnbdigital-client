@@ -466,6 +466,7 @@ def raw_tiles(
 ASCII_SHADES = " .:+#"
 ASCII_SAMPLES = 4  # sample points per cell and axis (4 x 4 = 16 per character)
 CHAR_ASPECT = 2.0  # a terminal character is about twice as high as wide
+ASCII_MAX_HEIGHT = 200  # rows; taller maps are scaled down
 
 
 def ascii_map(features: Sequence[Dict[str, Any]], width: int = 72) -> str:
@@ -493,9 +494,12 @@ def ascii_map(features: Sequence[Dict[str, Any]], width: int = 72) -> str:
     from shapely.ops import unary_union
 
     geoms = [shape(f["geometry"]) for f in features if f.get("geometry")]
+    geoms = [g for g in geoms if not g.is_empty]
     if not geoms:
         return ""
     geom = unary_union(geoms)
+    if geom.is_empty:
+        return ""
     west, south, east, north = geom.bounds
     mid_lat = math.radians((south + north) / 2)
     kx = math.cos(mid_lat)
@@ -503,6 +507,10 @@ def ascii_map(features: Sequence[Dict[str, Any]], width: int = 72) -> str:
     span_x = max((east - west) * kx, 1e-9)
     span_y = max(north - south, 1e-9)
     height = max(1, round(width * span_y / span_x / CHAR_ASPECT))
+    if height > ASCII_MAX_HEIGHT:
+        # Very tall, narrow areas: keep the proportions, shrink the width instead.
+        width = max(1, round(width * ASCII_MAX_HEIGHT / height))
+        height = ASCII_MAX_HEIGHT
 
     shapely.prepare(geom)
     n = ASCII_SAMPLES

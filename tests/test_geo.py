@@ -203,6 +203,20 @@ class TestAsciiMap:
 
     def test_no_geometry(self) -> None:
         assert geo.ascii_map([{"type": "Feature", "geometry": None}]) == ""
+        empty = {"type": "MultiPolygon", "coordinates": []}
+        assert geo.ascii_map([{"type": "Feature", "geometry": empty}]) == ""
+
+    def test_shade_thresholds(self) -> None:
+        # One row of 8 cells, 0.1 deg each. The first cell is half covered
+        # (8 of 16 samples inside) and must show ":", not "+".
+        half = self._square(0, 0, 0.05, 0.1)
+        strip = self._square(0, 0, 0.8, 0.0001)  # widens the bounds, hits no sample
+        row = geo.ascii_map([half, strip], width=8).splitlines()[1]
+        assert row == "|:       |"
+
+    def test_tall_narrow_area_is_capped(self) -> None:
+        art = geo.ascii_map([self._square(0, 0, 0.00001, 1.0)], width=80)
+        assert len(art.splitlines()) == geo.ASCII_MAX_HEIGHT + 3
 
 
 class TestTileFetcher:
@@ -337,7 +351,7 @@ class TestAreaCommand:
         result = CliRunner().invoke(main, ["area", "179", "--ascii", "-o", str(out), "-q"])
         assert result.exit_code == 0, result.output
         assert json.loads(out.read_text())["type"] == "FeatureCollection"
-        assert "#" in result.output
+        assert "#" in result.stdout
 
     @patch("vnbdigital_client.cli.VNBDigitalClient")
     def test_area_argument_errors(self, cls: MagicMock) -> None:
@@ -354,3 +368,10 @@ class TestAreaCommand:
         result = CliRunner().invoke(main, ["area", "0"])
         assert result.exit_code == 1
         assert "not found" in result.output
+
+
+def test_printable_strips_control_characters() -> None:
+    from vnbdigital_client.cli import _printable
+
+    assert _printable("\x1b[31mESTW\x1b[0m\n") == "[31mESTW[0m"
+    assert _printable("Stadtwerke Fürth") == "Stadtwerke Fürth"

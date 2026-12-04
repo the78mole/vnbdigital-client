@@ -12,6 +12,7 @@ import shutil
 import sys
 import tarfile
 import time
+import unicodedata
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, cast
 from urllib.parse import parse_qs, urlparse
 
@@ -765,6 +766,11 @@ def _progress_printer(quiet: bool) -> Optional[Callable[[int, int, str], None]]:
     return show
 
 
+def _printable(text: str) -> str:
+    """Drop control characters (e.g. ANSI escapes) from text that came from the API."""
+    return "".join(ch for ch in text if unicodedata.category(ch)[0] != "C")
+
+
 def _write_text(text: str, output: str) -> None:
     if output == "-":
         click.echo(text, nl=False)
@@ -990,7 +996,7 @@ def area(
                 _write_text(json.dumps(collection, ensure_ascii=False) + "\n", output)
             if width is None:
                 width = min(shutil.get_terminal_size((80, 24)).columns - 2, 100)
-            names = ", ".join(str(f["properties"].get("name", "")) for f in features)
+            names = ", ".join(_printable(str(f["properties"].get("name", ""))) for f in features)
             art = geo.ascii_map(features, width=width)
             click.echo(f"{names}\n{art}" if art else f"{names}: no area found.", nl=not art)
             return
