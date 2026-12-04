@@ -90,9 +90,13 @@ $ echo eyJpZHMiOlsiaWU4YkhUNllQWVRjd0JzZTYiXSwic3RhdGVzIjpbIkFDVElWRSJdfQ== | ba
 {"ids":["ie8bHT6YPYTcwBse6"],"states":["ACTIVE"]}
 ```
 
-The website loads map tiles (vector tiles) from this URL. The client passes the
-URL through but does not fetch or decode tiles. Getting the real outline of a
-service area means reading those tiles yourself.
+The website loads Mapbox Vector Tiles from this URL: a WMS `GetMap` request with
+`SRS=EPSG:900913`, `FORMAT=application/vnd.mapbox-vector-tile`, `WIDTH=HEIGHT=256`
+and the XYZ tile's bounds as `BBOX`. Each feature carries `properties.vnbId`,
+`properties.voltageTypes`, `properties.geometryArea` (m²), `state` and `_id`.
+
+The client turns these tiles into GeoJSON polygons with `vnbdigital area` /
+`get_operator_area()`, or hands them out raw. See [areas.md](areas.md).
 
 ## bdew-codes.de
 

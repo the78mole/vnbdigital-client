@@ -51,6 +51,8 @@ without operators.
 | [`search_by_postcode(postcode_id, …)`](#search_by_postcodepostcode_id-only_napfalse-voltage_typesnone) | `dict` | `vnb_postcode` |
 | [`search_by_coordinates(coords, …)`](#search_by_coordinatescoordinates-only_napfalse-voltage_typesnone) | `dict` | `vnb_coordinates` |
 | [`search_postcode(code)`](#search_postcodepostcode) | `list[Postcode]` | `vnb_search` + `vnb_postcode` |
+| [`get_operator_area(id, …)`](areas.md#python) | GeoJSON `Feature \| None` | `vnb_vnb` + map tiles (extra `geo`) |
+| [`get_postcode_areas(code, …)`](areas.md#python) | `list` of GeoJSON `Feature` | `vnb_search` + `vnb_postcode` + map tiles (extra `geo`) |
 
 ---
 
@@ -270,6 +272,28 @@ https://www.vnbdigital.de/mapproxy/geoserver?LAYERS=vnbdigital:PostcodeGeoFeatur
 ```
 
 Pass `p.id` to `search_by_postcode()` to get the operators.
+
+---
+
+### `get_operator_area(operator_id, voltage="Niederspannung", detail="coarse", progress=None, tile_delay=0.2)`
+
+The operator's service area as a GeoJSON `Feature` with a `MultiPolygon`,
+assembled from the map tiles. `None` for an unknown ID; `geometry` is `None` if
+no area of that voltage level exists. `voltage=None` takes all levels.
+Needs `pip install "vnbdigital-client[geo]"`.
+
+### `get_postcode_areas(postcode, detail="coarse", progress=None, tile_delay=0.2)`
+
+The area of a postcode as a list of GeoJSON `Feature` objects (usually one).
+
+See **[areas.md](areas.md)** for the output format, the `coarse` / `fine`
+trade-off, raw tiles and a picture.
+
+```python
+>>> f = client.get_operator_area("179")
+>>> f["properties"]["tiles"], f["geometry"]["type"], len(f["geometry"]["coordinates"])
+(2, 'MultiPolygon', 1)
+```
 
 ---
 

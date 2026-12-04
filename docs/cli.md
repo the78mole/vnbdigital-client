@@ -18,6 +18,7 @@ vnbdigital --help             # after pip install / uv tool install
 | [`coordinates`](#coordinates) | Operators for a `lat,lon` point | `vnb_coordinates` |
 | [`nsp`](#nsp--msp) | Low-voltage (Niederspannung) operator for a postcode or point | `vnb_search` + `vnb_postcode`, or `vnb_coordinates` |
 | [`msp`](#nsp--msp) | Medium-voltage (Mittelspannung) operator for a postcode or point | same as `nsp` |
+| [`area`](areas.md) | Service area of an operator or postcode as GeoJSON polygon, or raw vector tiles | `vnb_vnb` / `vnb_postcode` + map tiles |
 | [`bdew`](#bdew) | BDEW company / market-function lookup | bdew-codes.de (not vnbdigital) |
 
 ## Global options
@@ -486,6 +487,30 @@ $ vnbdigital msp "49.5510,11.1101"
 
 `--json` prints a slim list, `[{"id": "179", "name": "ESTW - Erlanger Stadtwerke AG"}]`,
 or `[]` when nothing matches. Both cases exit with `0`.
+
+---
+
+## `area`
+
+```text
+vnbdigital area [OPTIONS] [OPERATOR_ID]
+vnbdigital area --postcode PLZ [OPTIONS]
+```
+
+Service area as a GeoJSON polygon, built from the vnbdigital.de map tiles, or
+the raw tiles themselves. Needs `pip install "vnbdigital-client[geo]"` (not for
+`--raw`). Full description with picture and examples: **[areas.md](areas.md)**.
+
+```console
+$ vnbdigital area 179 -q | jq -c '.features[0].geometry.type, .features[0].properties.tiles'
+"MultiPolygon"
+2
+$ vnbdigital area 179 --detail fine -o estw.geojson
+$ vnbdigital area --postcode 91058 -o 91058.geojson
+$ vnbdigital area 179 --raw -o tiles/          # z/x/y.mvt files
+$ vnbdigital area 179 --raw -q | tar t         # same as tar stream on stdout
+$ vnbdigital area 179 --raw --tile 10/543/349 > tile.mvt
+```
 
 ---
 

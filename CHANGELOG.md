@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `vnbdigital area`: service area of an operator (`OPERATOR_ID`, `--voltage`) or postcode
+  (`--postcode`) as GeoJSON, to stdout or `-o FILE`; `--detail fine` refines the border
+  with zoom-14 tiles; `--raw` writes the undecoded vector tiles (directory or tar stream),
+  `--tile Z/X/Y` a single tile.
+- `VNBDigitalClient.get_operator_area()`, `get_postcode_areas()` and the
+  `vnbdigital_client.geo` module; optional extra `geo` (shapely, mapbox-vector-tile).
+
 ### Documentation
-- New `docs/` reference (CLI, Python API, underlying GraphQL / bdew-codes.de endpoints)
+- New `docs/` reference (CLI, Python API, polygons, underlying GraphQL / bdew-codes.de endpoints)
   with output recorded from the live services.
 - README rewritten with a quick start based on real queries; project structure corrected.
 

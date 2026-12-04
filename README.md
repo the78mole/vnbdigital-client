@@ -10,6 +10,7 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 - Find the grid operator (Verteilnetzbetreiber, VNB) for a postcode, address or coordinate
 - Filter by voltage level (Niederspannung, Mittelspannung, Hochspannung)
 - Look up operator master data: address, contact, website, services, documents
+- Service areas of operators and postcodes as GeoJSON polygons, or the raw map tiles ([docs/areas.md](docs/areas.md))
 - Unified search, the same as the search box on vnbdigital.de
 - BDEW code lookup via [bdew-codes.de](https://bdew-codes.de) (company and market function codes)
 - Python API with typed dataclasses (`Operator`, `Region`, `SearchResult`) and a `vnbdigital` CLI
@@ -21,6 +22,7 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 |---|---|
 | [docs/cli.md](docs/cli.md) | Every CLI command and option, with real output |
 | [docs/python-api.md](docs/python-api.md) | Every class, method and function, with real output |
+| [docs/areas.md](docs/areas.md) | Service-area polygons as GeoJSON and raw vector tiles (`vnbdigital area`) |
 | [docs/graphql-api.md](docs/graphql-api.md) | The vnbdigital GraphQL fields and bdew-codes.de endpoints behind the client, and what geodata they return |
 
 ## Installation
@@ -98,6 +100,7 @@ $ vnbdigital search "Erlanger Stadtwerke" --details
 | `vnbdigital coordinates "LAT,LON" [--voltage V] [--nap] [-j]` | Operators at a point |
 | `vnbdigital nsp PLZ\|"LAT,LON" [-j]` | Low-voltage operator |
 | `vnbdigital msp PLZ\|"LAT,LON" [-j]` | Medium-voltage operator |
+| `vnbdigital area ID\|--postcode PLZ [--detail fine] [-o FILE] [--raw]` | Service area as GeoJSON, or raw vector tiles |
 | `vnbdigital bdew CODE [-d] [-j]` | BDEW company (6–7 digits) or market function (13 digits) |
 
 See [docs/cli.md](docs/cli.md) for all options and more output.
@@ -144,12 +147,28 @@ print(lookup_bdew_by_market_code("9903445000000")["name"])
 See [docs/python-api.md](docs/python-api.md) for every method, the return
 shapes and the error behaviour.
 
+### Service areas as polygons
+
+The API itself only returns a bounding box. `vnbdigital area` builds the real
+outline from the map tiles and writes GeoJSON (needs the `geo` extra):
+
+```bash
+pip install "vnbdigital-client[geo]"
+vnbdigital area 179 --detail fine -o estw.geojson
+vnbdigital area --postcode 91058 | jq '.features[0].properties'
+vnbdigital area 179 --raw -o tiles/      # undecoded vector tiles
+```
+
+![ESTW grid area and PLZ 91058 as polygons](docs/images/area-estw-179.png)
+
+See [docs/areas.md](docs/areas.md).
+
 ### Good to know
 
-- The API returns **no service-area polygons**. You get a bounding box
+- The GraphQL API returns **no service-area polygons**, only a bounding box
   (`bbox`, `[west, south, east, north]`) and a map-tile URL (`layerUrl`). The
-  `geometry` of a coordinate lookup is only the point you asked for. Details in
-  [docs/graphql-api.md](docs/graphql-api.md#geodata).
+  `geometry` of a coordinate lookup is only the point you asked for. Use
+  `vnbdigital area` for polygons.
 - The default voltage filter is low + medium voltage. Some points (e.g.
   49.5510,11.1101) return no operator with it, but do with `Hochspannung`.
 
@@ -204,12 +223,13 @@ vnbdigital-client/
 ├── .devcontainer/          # Dev container configuration
 ├── .github/workflows/
 │   └── publish.yml         # Tests, version bump and PyPI publishing
-├── docs/                   # CLI, Python API and underlying API reference
+├── docs/                   # CLI, Python API, polygons and underlying API reference
 ├── examples/               # Runnable example scripts
 ├── scripts/                # Maintenance scripts
 ├── src/vnbdigital_client/
 │   ├── __init__.py
 │   ├── client.py           # API client and BDEW lookups
+│   ├── geo.py              # Service-area polygons from the map tiles
 │   └── cli.py              # CLI tool
 ├── tests/
 │   ├── test_client.py

@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tarfile
+import time
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, cast
 from urllib.parse import parse_qs, urlparse
 
@@ -781,6 +782,7 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
             for z, x, y, data in tiles:
                 info = tarfile.TarInfo(f"{z}/{x}/{y}.mvt")
                 info.size = len(data)
+                info.mtime = int(time.time())
                 tar.addfile(info, io.BytesIO(data))
                 count += 1
         stream.flush()
