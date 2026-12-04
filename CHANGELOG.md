@@ -7,7 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `vnbdigital area`: service area of an operator (`OPERATOR_ID`, `--voltage`) or postcode
+  (`--postcode`) as GeoJSON, to stdout or `-o FILE`; `--detail fine` refines the border
+  with zoom-14 tiles; `--raw` writes the undecoded vector tiles (directory or tar stream),
+  `--tile Z/X/Y` a single tile.
+- `VNBDigitalClient.get_operator_area()`, `get_postcode_areas()` and the
+  `vnbdigital_client.geo` module; optional extra `geo` (shapely, mapbox-vector-tile).
+
+### Documentation
+- New `docs/` reference (CLI, Python API, polygons, underlying GraphQL / bdew-codes.de endpoints)
+  with output recorded from the live services.
+- README rewritten with a quick start based on real queries; project structure corrected.
+
 ### Fixed
+- `search_postcode()` works again: vnbdigital.de removed `vnb_postcodes`, so it now
+  combines `vnb_search` and `vnb_postcode`.
+- `vnbdigital details` shows the service type name for services without a title
+  instead of `None`.
+- `VNBDigitalClient()` reads `VNBDIGITAL_API_URL` when no `api_url` is passed.
+- `vnbdigital bdew` rejects numeric codes that are not 6–7 or 13 digits with exit code 2.
+- The client raises `RuntimeError` for non-JSON responses and responses without a
+  `data` object instead of returning empty results.
 - `get_operator()` / `get_operator_details()` failed with GraphQL validation errors because
   `vnb_vnb` now returns the `vnb_Entity` interface; the queries now select fields via
   `... on vnb_VNB`.

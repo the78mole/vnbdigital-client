@@ -7,174 +7,170 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 
 ## Features
 
-- Simple Python API for vnbdigital.de grid operator data
-- Command-line interface (CLI) for quick lookups
-- Unified search API matching the vnbdigital.de website (search for postcodes, operators, regions)
-- Direct postcode-based and coordinate-based network operator search
-- Typed dataclasses (`Operator`, `Region`, `Postcode`, `SearchResult`) for structured results
-- Batch lookups for multiple operators
-- BDEW company and market function lookup via [bdew-codes.de](https://bdew-codes.de) (address, contact details)
-- Built with modern Python tooling (uv, pyproject.toml)
-- Dev container support for easy development
-- Comprehensive test coverage
+- Find the grid operator (Verteilnetzbetreiber, VNB) for a postcode, address or coordinate
+- Filter by voltage level (Niederspannung, Mittelspannung, Hochspannung)
+- Look up operator master data: address, contact, website, services, documents
+- Service areas of operators and postcodes as GeoJSON polygons, or the raw map tiles ([docs/areas.md](docs/areas.md))
+- Unified search, the same as the search box on vnbdigital.de
+- BDEW code lookup via [bdew-codes.de](https://bdew-codes.de) (company and market function codes)
+- Python API with typed dataclasses (`Operator`, `Region`, `SearchResult`) and a `vnbdigital` CLI
+- No API key needed
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/cli.md](docs/cli.md) | Every CLI command and option, with real output |
+| [docs/python-api.md](docs/python-api.md) | Every class, method and function, with real output |
+| [docs/areas.md](docs/areas.md) | Service-area polygons as GeoJSON and raw vector tiles (`vnbdigital area`) |
+| [docs/graphql-api.md](docs/graphql-api.md) | The vnbdigital GraphQL fields and bdew-codes.de endpoints behind the client, and what geodata they return |
 
 ## Installation
 
-### From PyPI (when published)
-
 ```bash
 pip install vnbdigital-client
-```
-
-Oder mit `uv`:
-
-```bash
+# or
 uv add vnbdigital-client
 ```
 
-### From source with uv
+From source:
 
 ```bash
-# Clone the repository
 git clone https://github.com/the78mole/vnbdigital-client.git
 cd vnbdigital-client
-
-# Install uv if you haven't already
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Run directly (uv creates the venv and installs dependencies automatically)
-uv run vnbdigital --help
+uv run vnbdigital --help   # uv creates the venv and installs dependencies
 ```
 
-## Usage
+## Quick start
 
-### Python API
+All output below was recorded against the live services on 2026-12-04.
+
+### CLI
+
+Who runs the grid in postcode 91058?
+
+```console
+$ vnbdigital nsp 91058
+
+============================================================
+  Niederspannung · 91058
+============================================================
+  [179] ESTW - Erlanger Stadtwerke AG  [Mittelspannung, Niederspannung]  (Niederspannung)
+```
+
+Operator master data:
+
+```console
+$ vnbdigital operator 179
+
+============================================================
+  ESTW - Erlanger Stadtwerke AG
+============================================================
+  ID:       179
+  Adresse:  Äußere Brucker Str. 33, 91052 Erlangen
+  Telefon:  09131 / 8230
+  Kontakt:  kundenservice@estw.de
+  Website:  https://www.estw.de
+  Regionen: Bayern
+  BBox:     [10.91519122198381, 49.532714468930735, 11.05367485400273, 49.64562988740217]
+```
+
+Search and resolve the operators for each hit (shortened):
+
+```console
+$ vnbdigital search "Erlanger Stadtwerke" --details
+  [VNB] ESTW - Erlanger Stadtwerke AG
+    Niederspannung, Mittelspannung
+    URL: /vnb/179
+
+  [LOCATION] Erlanger Straße, 91085 Weisendorf
+    Weisendorf, Bayern
+    URL: /overview?coordinates=49.625157,10.829115&searchType=LOCATION
+    Netzbetreiber: 1
+      - [1068] Bayernwerk Netz GmbH
+  ...
+```
+
+| Command | Purpose |
+|---|---|
+| `vnbdigital search TERM [-d] [-j]` | Unified search (postcodes, places, addresses, operators) |
+| `vnbdigital operator ID [-j]` | Basic operator data |
+| `vnbdigital details ID [-j]` | Full operator data incl. services and documents |
+| `vnbdigital batch ID... [-j]` | Several operators at once |
+| `vnbdigital coordinates "LAT,LON" [--voltage V] [--nap] [-j]` | Operators at a point |
+| `vnbdigital nsp PLZ\|"LAT,LON" [-j]` | Low-voltage operator |
+| `vnbdigital msp PLZ\|"LAT,LON" [-j]` | Medium-voltage operator |
+| `vnbdigital area ID\|--postcode PLZ [--detail fine] [-o FILE] [--raw]` | Service area as GeoJSON, or raw vector tiles |
+| `vnbdigital bdew CODE [-d] [-j]` | BDEW company (6–7 digits) or market function (13 digits) |
+
+See [docs/cli.md](docs/cli.md) for all options and more output.
+
+### Python
 
 ```python
 from vnbdigital_client import VNBDigitalClient
 
 client = VNBDigitalClient()
 
-# Look up a grid operator by BDEW code / ID
-operator = client.get_operator("179")
-if operator:
-    print(f"{operator.name} - {operator.postcode} {operator.city}")
-    print(f"Website: {operator.website}")
-    for region in operator.regions:
-        print(f"  Region: {region.name}")
+# 1. Search: returns POSTCODE, LOCATION and VNB hits
+hit = next(r for r in client.search("91058") if r.type == "POSTCODE")
+print(hit.id, hit.title, hit.subtitle)
+# soEbJkxB68ZM6Yvdt 91058 Erlangen
 
-# Get detailed information (types, description, services, documents, ...)
-details = client.get_operator_details("179")
-if details:
-    print(f"Typ: {', '.join(details.types)}")
-    print(f"Beschreibung: {details.description}")
-    print(f"Aufrufe: {details.clicks}")
+# 2. Operators for that postcode, per voltage level
+for v in client.search_by_postcode(hit.id)["vnbs"]:
+    print(v["_id"], v["name"], v["voltageTypes"])
+# 179 ESTW - Erlanger Stadtwerke AG ['Niederspannung', 'Mittelspannung']
 
-# Batch lookup for multiple operators
-results = client.get_operators(["179", "180", "181"])
-for oid, op in results.items():
-    if op:
-        print(f"[{oid}] {op.name}")
-    else:
-        print(f"[{oid}] not found")
+for v in client.search_by_postcode(hit.id, voltage_types=["Hochspannung"])["vnbs"]:
+    print(v["_id"], v["name"], v["voltageTypes"])
+# 1068 Bayernwerk Netz GmbH ['Hochspannung']
 
-# Unified search (same API as vnbdigital.de website)
-# Search for postal codes, operators, regions, locations, etc.
-search_results = client.search("91058")
-for result in search_results:
-    print(f"{result.type}: {result.title} - {result.subtitle}")
+# 3. Operator details
+op = client.get_operator_details("179")
+print(op.name, op.website, op.types)
+# ESTW - Erlanger Stadtwerke AG https://www.estw.de ['Mittelspannung', 'Niederspannung']
 
-# Get network operators for a POSTCODE result
-postcode_hit = next(r for r in search_results if r.type == "POSTCODE")
-detail = client.search_by_postcode(postcode_hit.id)
-for vnb in detail.get("vnbs", []):
-    print(f"  - {vnb['name']}")
-
-# Get network operators for a LOCATION result (coordinates lookup)
-location_hit = next(r for r in search_results if r.type == "LOCATION")
-# Extract coordinates from URL: /overview?coordinates=lat,lon&searchType=LOCATION
-coords = location_hit.url.split("coordinates=")[1].split("&")[0]
-detail = client.search_by_coordinates(coords)
-for vnb in detail.get("vnbs", []):
-    print(f"  - {vnb['name']}")
-
-# BDEW lookup by company code (6–7 digits) — returns all market functions
-from vnbdigital_client import lookup_bdew_by_company_code, lookup_bdew_by_market_code, lookup_bdew_market_function_detail
-
-result = lookup_bdew_by_company_code(660188)
-if result:
-    print(f"{result['name']} ({result['code']})")
-    for mf in result["market_functions"]:
-        print(f"  {mf['bdew_code']}  {mf['function']}  – {mf['contact']}")
-        # Optionally fetch full address and contact details:
-        detail = lookup_bdew_market_function_detail(mf["id"])
-        print(f"    {detail['zip']} {detail['city']}, Tel: {detail['phone']}")
-
-# BDEW lookup by 13-digit market function code — returns only the matching entry
-result = lookup_bdew_by_market_code("9903445000000")
-if result:
-    print(result)
+# 4. Operators at a coordinate ("lat,lon")
+res = client.search_by_coordinates("49.5510,11.1101", voltage_types=["Hochspannung"])
+print([v["name"] for v in res["vnbs"]])
+# ['N-ERGIE Netz GmbH']
 ```
 
-### Command-Line Interface
+```python
+from vnbdigital_client import lookup_bdew_by_market_code
 
-The package includes a CLI tool for easy command-line access:
+print(lookup_bdew_by_market_code("9903445000000")["name"])
+# A&A Stromallianz GmbH
+```
+
+See [docs/python-api.md](docs/python-api.md) for every method, the return
+shapes and the error behaviour.
+
+### Service areas as polygons
+
+The API itself only returns a bounding box. `vnbdigital area` builds the real
+outline from the map tiles and writes GeoJSON (needs the `geo` extra):
 
 ```bash
-# Basic operator lookup
-vnbdigital operator 179
-
-# Detailed information
-vnbdigital details 179
-
-# JSON output
-vnbdigital operator 179 --format json
-
-# Batch lookup
-vnbdigital batch 179 180 181
-
-# Unified search (same as vnbdigital.de website)
-# Search for postal codes, operators, regions, etc.
-vnbdigital search 90158
-vnbdigital search "Stadtwerke"
-
-# Search with details for postcode and location results
-vnbdigital search 90158 --details
-
-# Search with JSON output
-vnbdigital search 90158 --format json
-
-# Look up network operators by geographic coordinates (lat,lon)
-vnbdigital coordinates "49.5510,11.1101"
-
-# Coordinates with JSON output
-vnbdigital coordinates "49.5510,11.1101" --format json
-
-# Coordinates with custom voltage filter
-vnbdigital coordinates "49.5510,11.1101" --voltage Niederspannung
-
-# BDEW company lookup by 6–7-digit company code
-vnbdigital bdew 660188
-
-# BDEW lookup by 13-digit market function code
-vnbdigital bdew 9903445000000
-
-# With full address and contact details per market function
-vnbdigital bdew 660188 --details
-vnbdigital bdew 9903445000000 --details
-
-# BDEW output as JSON (combinable with --details)
-vnbdigital bdew 660188 --json
-vnbdigital bdew 660188 --details --json
-
-# Override bdew-codes.de base URL via environment variable
-export BDEW_LOOKUP_URL="https://bdew-codes.de"
-vnbdigital bdew 660188
-
-# Override API URL via environment variable
-export VNBDIGITAL_API_URL="https://www.vnbdigital.de/gateway/graphql"
-vnbdigital operator 179
+pip install "vnbdigital-client[geo]"
+vnbdigital area 179 --detail fine -o estw.geojson
+vnbdigital area --postcode 91058 | jq '.features[0].properties'
+vnbdigital area 179 --raw -o tiles/      # undecoded vector tiles
 ```
+
+![ESTW grid area and PLZ 91058 as polygons](docs/images/area-estw-179.png)
+
+See [docs/areas.md](docs/areas.md).
+
+### Good to know
+
+- The GraphQL API returns **no service-area polygons**, only a bounding box
+  (`bbox`, `[west, south, east, north]`) and a map-tile URL (`layerUrl`). The
+  `geometry` of a coordinate lookup is only the point you asked for. Use
+  `vnbdigital area` for polygons.
+- The default voltage filter is low + medium voltage. Some points (e.g.
+  49.5510,11.1101) return no operator with it, but do with `Hochspannung`.
 
 ## Development
 
@@ -225,22 +221,20 @@ uv run --extra dev pytest tests/test_client.py
 ```
 vnbdigital-client/
 ├── .devcontainer/          # Dev container configuration
-│   ├── Dockerfile
-│   └── devcontainer.json
-├── .github/
-│   └── workflows/          # GitHub Actions workflows
-│       ├── ci.yml         # Continuous integration
-│       └── publish.yml    # PyPI publishing
-├── src/
-│   └── vnbdigital_client/  # Main package
-│       ├── __init__.py
-│       ├── client.py       # API client
-│       └── cli.py          # CLI tool
-├── tests/                  # Test suite
+├── .github/workflows/
+│   └── publish.yml         # Tests, version bump and PyPI publishing
+├── docs/                   # CLI, Python API, polygons and underlying API reference
+├── examples/               # Runnable example scripts
+├── scripts/                # Maintenance scripts
+├── src/vnbdigital_client/
+│   ├── __init__.py
+│   ├── client.py           # API client and BDEW lookups
+│   ├── geo.py              # Service-area polygons from the map tiles
+│   └── cli.py              # CLI tool
+├── tests/
 │   ├── test_client.py
 │   └── test_cli.py
-├── pyproject.toml          # Project configuration
-├── renovate.json           # Renovate config
+├── pyproject.toml
 └── README.md
 ```
 
@@ -248,7 +242,7 @@ vnbdigital-client/
 
 ### Environment Variables
 
-- `VNBDIGITAL_API_URL`: GraphQL endpoint URL (default: https://www.vnbdigital.de/gateway/graphql)
+- `VNBDIGITAL_API_URL`: GraphQL endpoint URL (default: https://www.vnbdigital.de/gateway/graphql). Used by the CLI and by `VNBDigitalClient()` when no `api_url` is passed.
 - `BDEW_LOOKUP_URL`: Base URL for bdew-codes.de lookups (default: https://bdew-codes.de)
 
 ### Renovate

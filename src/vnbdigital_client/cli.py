@@ -5,9 +5,13 @@ This module provides a CLI tool for looking up grid operators on vnbdigital.de
 from the command line.
 """
 
+import io
 import json
+import os
 import sys
-from typing import Optional, cast
+import tarfile
+import time
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, cast
 from urllib.parse import parse_qs, urlparse
 
 import click
@@ -181,7 +185,7 @@ def details(ctx: click.Context, operator_id: str, output_format: str, json_flag:
             if services:
                 click.echo(f"\n  Dienste ({len(services)}):")
                 for svc in services:
-                    title = svc.get("title", svc.get("type", {}).get("name", "N/A"))
+                    title = svc.get("title") or (svc.get("type") or {}).get("name") or "N/A"
                     click.echo(f"    - {title}")
             # Documents
             documents = op.raw.get("documents", [])
@@ -694,8 +698,12 @@ def bdew(
         if len(q) == 13:
             click.echo(f"Suche BDEW-Code {q} …", err=True)
             result = lookup_bdew_by_market_code(q, base_url=bdew_url)
-        elif len(q) > 13:
-            click.echo(f"Error: '{q}' has more than 13 digits.", err=True)
+        elif len(q) not in (6, 7):
+            click.echo(
+                f"Error: '{q}' must be a 6-7-digit company code or a 13-digit "
+                "market function code.",
+                err=True,
+            )
             sys.exit(2)
         else:
             click.echo(f"Suche Unternehmen {q} …", err=True)
@@ -741,6 +749,226 @@ def bdew(
                             click.echo(f"    E-Mail  : {d['email']}")
 
     except Exception as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+
+
+def _progress_printer(quiet: bool) -> Optional[Callable[[int, int, str], None]]:
+    if quiet:
+        return None
+
+    def show(done: int, total: int, label: str) -> None:
+        if done == total or done % 10 == 0:
+            click.echo(f"  Kacheln ({label}): {done}/{total}", err=True)
+
+    return show
+
+
+def _write_text(text: str, output: str) -> None:
+    if output == "-":
+        click.echo(text, nl=False)
+    else:
+        with open(output, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        click.echo(f"Geschrieben: {output}", err=True)
+
+
+def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int:
+    """Write raw tiles to a directory (``z/x/y.mvt``) or as a tar stream to stdout."""
+    count = 0
+    if output == "-":
+        stream = sys.stdout.buffer
+        with tarfile.open(fileobj=stream, mode="w|") as tar:
+            for z, x, y, data in tiles:
+                info = tarfile.TarInfo(f"{z}/{x}/{y}.mvt")
+                info.size = len(data)
+                info.mtime = int(time.time())
+                tar.addfile(info, io.BytesIO(data))
+                count += 1
+        stream.flush()
+        return count
+    for z, x, y, data in tiles:
+        path = os.path.join(output, str(z), str(x), f"{y}.mvt")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        count += 1
+    click.echo(f"{count} Kacheln geschrieben nach {output}/<z>/<x>/<y>.mvt", err=True)
+    return count
+
+
+@main.command()
+@click.argument("operator_id", required=False)
+@click.option("--postcode", "-p", help="Area of a postcode instead of an operator.")
+@click.option(
+    "--voltage",
+    default="Niederspannung",
+    show_default=True,
+    help="Voltage level of the operator area: Niederspannung, Mittelspannung, "
+    "Hochspannung, or 'all'. Ignored for --postcode.",
+)
+@click.option(
+    "--detail",
+    type=click.Choice(["coarse", "fine"]),
+    default="coarse",
+    show_default=True,
+    help="coarse: zoom 10 (few requests). fine: also zoom 14 along the border (exact, slower).",
+)
+@click.option(
+    "--output",
+    "-o",
+    default="-",
+    show_default=True,
+    help="Output file ('-' = stdout). With --raw: a directory, or '-' for a tar stream.",
+)
+@click.option(
+    "--raw",
+    is_flag=True,
+    help="Write the undecoded Mapbox Vector Tiles instead of GeoJSON.",
+)
+@click.option(
+    "--zoom",
+    type=click.IntRange(0, 20),
+    default=10,
+    show_default=True,
+    help="Zoom level of the tiles for --raw.",
+)
+@click.option(
+    "--tile",
+    metavar="Z/X/Y",
+    help="With --raw: fetch only this one tile and write its bytes as they are.",
+)
+@click.option("--quiet", "-q", is_flag=True, help="No progress messages on stderr.")
+@click.option(
+    "--delay",
+    type=float,
+    default=0.2,
+    show_default=True,
+    help="Pause between tile requests in seconds.",
+)
+@click.pass_context
+def area(
+    ctx: click.Context,
+    operator_id: Optional[str],
+    postcode: Optional[str],
+    voltage: str,
+    detail: str,
+    output: str,
+    raw: bool,
+    zoom: int,
+    tile: Optional[str],
+    quiet: bool,
+    delay: float,
+) -> None:
+    """
+    Get the service area of an operator (or a postcode) as a polygon.
+
+    The API itself only returns a bounding box. The polygon is assembled from
+    the vector tiles that the vnbdigital.de map uses and written as a GeoJSON
+    FeatureCollection (WGS84, [lon, lat]). Needs the "geo" extra:
+    pip install "vnbdigital-client[geo]" (not needed for --raw).
+
+    \b
+    Examples:
+        vnbdigital area 179 > estw.geojson
+        vnbdigital area 179 --detail fine -o estw.geojson
+        vnbdigital area 179 | jq '.features[0].properties'
+        vnbdigital area --postcode 91058 -o 91058.geojson
+        vnbdigital area 479 --voltage Hochspannung -o n-ergie-hs.geojson
+        vnbdigital area 179 --raw -o tiles/
+        vnbdigital area 179 --raw | tar t
+        vnbdigital area 179 --raw --tile 10/543/349 > tile.mvt
+    """
+    from vnbdigital_client import geo
+
+    client: VNBDigitalClient = ctx.obj["client"]
+    if bool(operator_id) == bool(postcode):
+        click.echo("Error: give either OPERATOR_ID or --postcode.", err=True)
+        sys.exit(2)
+    if tile and not raw:
+        click.echo("Error: --tile needs --raw.", err=True)
+        sys.exit(2)
+    volt = None if voltage.lower() == "all" else voltage
+    progress = _progress_printer(quiet)
+
+    try:
+        # Resolve layer URL and bbox
+        sources: List[Tuple[str, List[float], Dict[str, Any]]] = []
+        if operator_id:
+            op = client.get_operator(operator_id)
+            if op is None:
+                click.echo(f"Operator '{operator_id}' not found.", err=True)
+                sys.exit(1)
+            if not op.layer_url or not op.bbox:
+                click.echo(f"Error: operator '{operator_id}' has no map layer.", err=True)
+                sys.exit(1)
+            sources.append(
+                (op.layer_url, op.bbox, {"id": op.id, "name": op.name, "kind": "operator"})
+            )
+        else:
+            for pc in client.search_postcode(str(postcode)):
+                if pc.layer_url and pc.bbox:
+                    sources.append(
+                        (
+                            pc.layer_url,
+                            pc.bbox,
+                            {"id": pc.id, "name": pc.name, "code": pc.code, "kind": "postcode"},
+                        )
+                    )
+            if not sources:
+                click.echo(f"Postcode '{postcode}' not found.", err=True)
+                sys.exit(1)
+
+        fetcher = geo.TileFetcher(timeout=client.timeout, delay=delay)
+
+        if raw:
+            if tile:
+                try:
+                    tz, tx, ty = (int(v) for v in tile.split("/"))
+                except ValueError:
+                    click.echo("Error: --tile must look like 10/543/349.", err=True)
+                    sys.exit(2)
+                layer, proxy = geo.parse_layer_url(sources[0][0])
+                data = fetcher.fetch(layer, proxy, tx, ty, tz)
+                if output == "-":
+                    stream = sys.stdout.buffer
+                    stream.write(data)
+                    stream.flush()
+                else:
+                    with open(output, "wb") as fh:
+                        fh.write(data)
+                    click.echo(f"Geschrieben: {output} ({len(data)} Bytes)", err=True)
+                return
+
+            def all_tiles() -> Iterator[Tuple[int, int, int, bytes]]:
+                for layer_url, bbox, _ in sources:
+                    yield from geo.raw_tiles(layer_url, bbox, zoom, fetcher, progress)
+
+            _write_raw(all_tiles(), output)
+            return
+
+        features = [
+            geo.area_feature(
+                layer_url,
+                bbox,
+                properties=props,
+                operator_id=props["id"] if props["kind"] == "operator" else None,
+                voltage=volt if props["kind"] == "operator" else None,
+                detail=detail,
+                fetcher=fetcher,
+                progress=progress,
+            )
+            for layer_url, bbox, props in sources
+        ]
+        if all(f["geometry"] is None for f in features):
+            click.echo("Warning: no matching area found in the tiles.", err=True)
+        collection = {"type": "FeatureCollection", "features": features}
+        _write_text(json.dumps(collection, ensure_ascii=False) + "\n", output)
+
+    except geo.GeoDependencyError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+    except (ConnectionError, RuntimeError, ValueError, OSError) as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(1)
 
