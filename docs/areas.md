@@ -19,14 +19,19 @@ The two example files are on GitHub as maps:
 
 ## Install
 
-Decoding the tiles needs `shapely` and `mapbox-vector-tile`, available as an
-optional extra:
+Decoding the tiles needs `shapely` and `mapbox-vector-tile`, available as the
+optional extra `geo`:
 
 ```bash
-pip install "vnbdigital-client[geo]"
-# or from a source checkout
-uv run --extra geo vnbdigital area 179
+uv tool install "vnbdigital-client[geo]"   # CLI with uv
+pipx install "vnbdigital-client[geo]"      # CLI with pipx
+pip install "vnbdigital-client[geo]"       # library
+uv add "vnbdigital-client[geo]"            # library in a uv project
 ```
+
+Already installed without it? Run the same command again (pipx needs
+`--force`). All variants, including source checkouts, are in the
+[README](https://github.com/the78mole/vnbdigital-client#installation).
 
 `--raw` (undecoded tiles) works without the extra.
 
