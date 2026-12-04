@@ -805,36 +805,47 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
     return count
 
 
-def _restricted_area() -> Dict[str, Any]:
-    """Nothing to see here."""
-    from shapely import affinity
-    from shapely.geometry import Polygon, mapping
+def _restricted_area(width: int) -> str:
+    """Nothing to see here. Pure Python on purpose: works without the geo extra."""
+    from vnbdigital_client.geo import ASCII_SAMPLES, CHAR_ASPECT, render_shares
 
-    def ellipse(rx: float, ry: float) -> Any:
-        return Polygon(
-            [(rx * math.cos(a), ry * math.sin(a)) for a in (i * math.pi / 30 for i in range(60))]
-        )
+    def half_width(y: float) -> float:
+        if abs(y) > 1:
+            return -1.0
+        return float(0.78 * math.sqrt(1 - y * y) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6))
 
-    outline = []
-    for i in range(240):
-        t = i * math.pi / 120
-        y = math.cos(t)
-        x = 0.78 * math.sin(t) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6)
-        outline.append((x, y))
-    shape_ = Polygon(outline)
-    for dx, angle in ((-0.29, -30), (0.29, 30)):
-        shape_ = shape_.difference(
-            affinity.translate(affinity.rotate(ellipse(0.25, 0.115), angle), dx, -0.1)
-        )
-    lat, lon, half_km = 50.1736, 7.0636, 2.0
-    shape_ = affinity.scale(
-        shape_,
-        half_km / (111.32 * math.cos(math.radians(lat))),
-        half_km / 111.32,
-        origin=(0, 0),
-    )
-    shape_ = affinity.translate(shape_, lon, lat)
-    return {"type": "Feature", "properties": {"name": "51"}, "geometry": mapping(shape_)}
+    eyes = [(dx, math.radians(angle)) for dx, angle in ((-0.29, -30), (0.29, 30))]
+
+    def inside(x: float, y: float) -> bool:
+        if abs(x) > half_width(y):
+            return False
+        for dx, a in eyes:
+            px, py = x - dx, y + 0.1
+            u = px * math.cos(a) + py * math.sin(a)
+            v = -px * math.sin(a) + py * math.cos(a)
+            if (u / 0.25) ** 2 + (v / 0.115) ** 2 <= 1:
+                return False
+        return True
+
+    half_km = 2.0
+    x_max = max(half_width(i / 500 - 1) for i in range(1001))
+    km_x, km_y = 2 * x_max * half_km, 2 * half_km
+    width = max(int(width), 8)
+    height = max(1, round(width * km_y / km_x / CHAR_ASPECT))
+    n = ASCII_SAMPLES
+    share = []
+    for r in range(height):
+        row = []
+        for c in range(width):
+            hits = 0
+            for i in range(n):
+                y = 1 - (r + (i + 0.5) / n) * 2 / height
+                for j in range(n):
+                    x = -x_max + (c + (j + 0.5) / n) * 2 * x_max / width
+                    hits += inside(x, y)
+            row.append(hits / (n * n))
+        share.append(row)
+    return render_shares(share, width, km_x, km_y)
 
 
 @main.command()
@@ -952,10 +963,7 @@ def area(
         click.echo("Error: --ascii and --raw cannot be combined.", err=True)
         sys.exit(2)
     if operator_id == "51" and not postcode:
-        try:
-            click.echo(geo.ascii_map([_restricted_area()], width=width or 40), nl=False)
-        except geo.GeoDependencyError:
-            pass
+        click.echo(_restricted_area(width or 40), nl=False)
         click.echo(
             "Error: operator '51' not found. There is nothing at 50.1736 N, 7.0636 E.", err=True
         )
