@@ -34,6 +34,12 @@ with a JSON GraphQL body.
 - `ConnectionError`: network problem or HTTP status ≥ 400.
 - `RuntimeError("GraphQL errors: …")`: the API answered with an `errors` list,
   e.g. when the schema changed.
+- `ValueError` (`requests.exceptions.JSONDecodeError`): the response body is not
+  JSON, e.g. an HTML error page with status 200.
+
+The client does not check the GraphQL envelope further. A JSON answer without
+`data` is treated as empty, so the methods return `None`, `[]` or `{}` as if
+nothing was found.
 
 | Method | Returns | GraphQL field |
 |---|---|---|
@@ -277,7 +283,7 @@ hit = next(r for r in client.search("91058") if r.type == "POSTCODE")
 | `image_url`, `logo_url` | `str \| None` | `image.url`, `logo.url` | details |
 | `public_required` | `bool \| None` | `publicRequired` | details |
 | `clicks` | `int \| None` | `clicks` (`None` in all samples) | details |
-| `raw` | `dict` | the whole API object, incl. `services` and `documents` | both |
+| `raw` | `dict` | the whole API object as returned; `services` and `documents` are only in it after `get_operator_details()` | both |
 
 ### `Region`
 

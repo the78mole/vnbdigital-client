@@ -35,8 +35,19 @@ Options:
 | `VNBDIGITAL_API_URL` | `https://www.vnbdigital.de/gateway/graphql` | all commands except `bdew` (same as `--api-url`) |
 | `BDEW_LOOKUP_URL` | `https://bdew-codes.de` | `bdew` (same as `--bdew-url`) |
 
-Exit codes: `0` on success, `1` when nothing was found (`operator`, `details`,
-`search`, `bdew`) or when a request failed. Errors go to stderr as `Error: …`.
+Exit codes: `0` on success, `1` when nothing was found or a request failed,
+`2` for an invalid `bdew` query.
+
+| Case | Stream | Message |
+|---|---|---|
+| Request or API error (all commands) | stderr | `Error: …` |
+| `operator` / `details`: unknown ID | stdout | `Operator '<id>' not found.` |
+| `search`: no hits | stdout | `No results found for '<term>'.` |
+| `bdew`: unknown code | stderr | `Nicht gefunden.` |
+| `bdew`: invalid query | stderr | `Error: '<q>' is not a valid numeric BDEW identifier.` / `… has more than 13 digits.` |
+
+`batch`, `coordinates`, `nsp` and `msp` exit with `0` even when nothing was
+found.
 
 ---
 
@@ -59,6 +70,11 @@ a `type`:
 shows the first three. It is switched on automatically when the search term is a
 5-digit postcode. `--json` implies `--details` and adds a `vnbs` list to those
 results.
+
+If one of these detail requests fails, the CLI skips it silently: the table
+shows no `Netzbetreiber` line for that hit, the JSON entry has no `vnbs` key,
+and the command still exits with `0`. A missing `vnbs` key therefore does not
+mean "no operator"; an empty list does.
 
 ### Postcode
 
@@ -260,8 +276,9 @@ An unknown ID prints `Operator '<id>' not found.` and exits with `1`.
 vnbdigital details [--format json|table] [-j/--json] OPERATOR_ID
 ```
 
-Like `operator`, plus voltage types, description, image and logo, the
-`publicRequired` flag, view count, services and documents.
+Like `operator`, plus voltage types, description, image and logo, view count,
+services and documents. The `publicRequired` flag is only in the `--json`
+output; the table does not show it.
 
 ```console
 $ vnbdigital details 179
@@ -546,8 +563,13 @@ Suche BDEW-Code 9903445000000 …
 The `Suche …` progress line goes to stderr, so `vnbdigital bdew 660188 -j | jq`
 works as expected.
 
-Exit codes: `1` with `Nicht gefunden.` when the code is unknown, `2` when
-`QUERY` is neither a 6–7-digit nor a 13-digit number.
+How `QUERY` is handled:
+
+| Input | Result |
+|---|---|
+| 13 digits | market-function lookup |
+| 1–12 digits | company-code lookup (only 6–7 digits can match; other lengths end with `Nicht gefunden.`, exit `1`) |
+| more than 13 digits, or not a number | `Error: …` on stderr, exit `2` |
 
 A company-code lookup downloads the full company list from bdew-codes.de and
 filters it locally, so it takes a few seconds.
