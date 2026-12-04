@@ -524,6 +524,14 @@ def ascii_map(features: Sequence[Dict[str, Any]], width: int = 72) -> str:
     inside = shapely.contains_xy(geom, gx, gy).reshape(height, n, width, n)
     share = inside.mean(axis=(1, 3))
 
+    return render_shares(share, width, span_x * 111.32, span_y * 111.32)
+
+
+def render_shares(share: Sequence[Sequence[float]], width: int, km_x: float, km_y: float) -> str:
+    """Frame rows of coverage shares (0..1 per character) as ASCII art.
+
+    Pure Python, so it works without the optional ``geo`` dependencies.
+    """
     last = len(ASCII_SHADES) - 1
     lines = []
     for row in share:
@@ -536,9 +544,6 @@ def ascii_map(features: Sequence[Dict[str, Any]], width: int = 72) -> str:
             else:
                 chars.append(ASCII_SHADES[min(last - 1, 1 + int(s * (last - 1)))])
         lines.append("|" + "".join(chars).rstrip().ljust(width) + "|")
-
-    km_x = span_x * 111.32
-    km_y = span_y * 111.32
     border = "+" + "-" * width + "+"
     caption = f"North up, {km_x:.1f} x {km_y:.1f} km, 1 char = {km_x / width:.2f} km wide"
     return "\n".join([border, *lines, border, caption]) + "\n"

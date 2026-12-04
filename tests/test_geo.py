@@ -384,3 +384,44 @@ def test_area_51(cls: MagicMock) -> None:
     assert "####" in result.output
     assert "not found" in result.output
     cls.return_value.get_operator.assert_not_called()
+
+
+@patch.dict("sys.modules", {"shapely": None, "mapbox_vector_tile": None, "numpy": None})
+@patch("vnbdigital_client.cli.VNBDigitalClient")
+def test_restricted_area_without_geo_extra(cls: MagicMock) -> None:
+    result = CliRunner().invoke(main, ["area", "51", "-a"])
+    assert result.exit_code == 1, result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert "####" in result.output
+    assert "not found" in result.output
+
+
+@patch.dict("sys.modules", {"shapely": None, "mapbox_vector_tile": None})
+@patch("vnbdigital_client.geo.TileFetcher", return_value=FakeFetcher())
+@patch("vnbdigital_client.cli.VNBDigitalClient")
+def test_area_ascii_without_geo_extra(cls: MagicMock, _f: MagicMock) -> None:
+    cls.return_value.get_operator.return_value = OPERATOR
+    cls.return_value.timeout = 30
+    result = CliRunner().invoke(main, ["area", "179", "-a", "-q"])
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert 'pip install "vnbdigital-client[geo]"' in result.output
+
+
+def test_restricted_area_output_unchanged() -> None:
+    # Snapshot taken from the former shapely-based rendering.
+    from pathlib import Path
+
+    from vnbdigital_client.cli import _restricted_area
+
+    expected = (Path(__file__).parent / "data" / "restricted-area-w40.txt").read_text()
+    assert _restricted_area(40) == expected
+
+
+def test_restricted_area_height_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    from vnbdigital_client.cli import _restricted_area
+
+    monkeypatch.setattr(geo, "ASCII_MAX_HEIGHT", 10)
+    lines = _restricted_area(1000).splitlines()
+    assert len(lines) == 10 + 3
+    assert len(lines[0]) < 1000

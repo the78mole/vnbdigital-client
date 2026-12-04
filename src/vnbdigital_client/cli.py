@@ -805,36 +805,73 @@ def _write_raw(tiles: Iterator[Tuple[int, int, int, bytes]], output: str) -> int
     return count
 
 
-def _restricted_area() -> Dict[str, Any]:
-    """Nothing to see here."""
-    from shapely import affinity
-    from shapely.geometry import Polygon, mapping
+def _restricted_area(width: int) -> str:
+    """Nothing to see here. Pure Python on purpose: works without the geo extra."""
+    from vnbdigital_client.geo import ASCII_MAX_HEIGHT, ASCII_SAMPLES, CHAR_ASPECT, render_shares
 
-    def ellipse(rx: float, ry: float) -> Any:
-        return Polygon(
-            [(rx * math.cos(a), ry * math.sin(a)) for a in (i * math.pi / 30 for i in range(60))]
-        )
-
-    outline = []
-    for i in range(240):
+    # Head: 240-gon, symmetric about x = 0; the right half runs from top to chin.
+    head = []
+    for i in range(121):
         t = i * math.pi / 120
         y = math.cos(t)
-        x = 0.78 * math.sin(t) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6)
-        outline.append((x, y))
-    shape_ = Polygon(outline)
+        head.append((0.78 * math.sin(t) * (0.38 + 0.62 * ((1 + y) / 2) ** 0.6), y))
+
+    def half_width(y: float) -> float:
+        for (x0, y0), (x1, y1) in zip(head, head[1:]):
+            if y1 <= y <= y0:
+                return float(x0 + (x1 - x0) * (y - y0) / (y1 - y0)) if y0 != y1 else max(x0, x1)
+        return -1.0
+
+    # Eyes: 60-gons, rotated about their centre and moved into place.
+    eyes = []
     for dx, angle in ((-0.29, -30), (0.29, 30)):
-        shape_ = shape_.difference(
-            affinity.translate(affinity.rotate(ellipse(0.25, 0.115), angle), dx, -0.1)
-        )
-    lat, lon, half_km = 50.1736, 7.0636, 2.0
-    shape_ = affinity.scale(
-        shape_,
-        half_km / (111.32 * math.cos(math.radians(lat))),
-        half_km / 111.32,
-        origin=(0, 0),
-    )
-    shape_ = affinity.translate(shape_, lon, lat)
-    return {"type": "Feature", "properties": {"name": "51"}, "geometry": mapping(shape_)}
+        a = math.radians(angle)
+        ring = []
+        for k in range(60):
+            u, v = 0.25 * math.cos(k * math.pi / 30), 0.115 * math.sin(k * math.pi / 30)
+            ring.append(
+                (u * math.cos(a) - v * math.sin(a) + dx, u * math.sin(a) + v * math.cos(a) - 0.1)
+            )
+        xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+        eyes.append((ring, min(xs), max(xs), min(ys), max(ys)))
+
+    def in_ring(x: float, y: float, ring: List[Tuple[float, float]]) -> bool:
+        hit = False
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+            if (y0 > y) != (y1 > y) and x < x0 + (x1 - x0) * (y - y0) / (y1 - y0):
+                hit = not hit
+        return hit
+
+    def inside(x: float, y: float) -> bool:
+        if abs(x) > half_width(y):
+            return False
+        for ring, x0, x1, y0, y1 in eyes:
+            if x0 <= x <= x1 and y0 <= y <= y1 and in_ring(x, y, ring):
+                return False
+        return True
+
+    half_km = 2.0
+    x_max = max(x for x, _ in head)
+    km_x, km_y = 2 * x_max * half_km, 2 * half_km
+    width = max(int(width), 8)
+    height = max(1, round(width * km_y / km_x / CHAR_ASPECT))
+    if height > ASCII_MAX_HEIGHT:
+        width = max(1, round(width * ASCII_MAX_HEIGHT / height))
+        height = ASCII_MAX_HEIGHT
+    n = ASCII_SAMPLES
+    share = []
+    for r in range(height):
+        row = []
+        for c in range(width):
+            hits = 0
+            for i in range(n):
+                y = 1 - (r + (i + 0.5) / n) * 2 / height
+                for j in range(n):
+                    x = -x_max + (c + (j + 0.5) / n) * 2 * x_max / width
+                    hits += inside(x, y)
+            row.append(hits / (n * n))
+        share.append(row)
+    return render_shares(share, width, km_x, km_y)
 
 
 @main.command()
@@ -952,10 +989,7 @@ def area(
         click.echo("Error: --ascii and --raw cannot be combined.", err=True)
         sys.exit(2)
     if operator_id == "51" and not postcode:
-        try:
-            click.echo(geo.ascii_map([_restricted_area()], width=width or 40), nl=False)
-        except geo.GeoDependencyError:
-            pass
+        click.echo(_restricted_area(width or 40), nl=False)
         click.echo(
             "Error: operator '51' not found. There is nothing at 50.1736 N, 7.0636 E.", err=True
         )
