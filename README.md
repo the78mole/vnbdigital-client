@@ -53,12 +53,14 @@ otherwise that environment has no polygon support:
 uvx --from "vnbdigital-client[geo]" vnbdigital area 179 -a          # polygons, ASCII preview
 uvx --from "vnbdigital-client[geo]" vnbdigital area 179 -o estw.geojson
 uvx --from vnbdigital-client vnbdigital area 179                    # fails: geo missing
-uvx --from "vnbdigital-client[geo]@latest" vnbdigital area 179 -a   # force the newest release
+uvx --upgrade --from "vnbdigital-client[geo]" vnbdigital area 179 -a  # fetch the newest release
 ```
 
 The quotes matter here too. uvx keeps environments with and without `geo`
 apart, so adding the extra to `--from` is all it takes; nothing has to be
-uninstalled first. Without `@latest`, uvx may reuse a cached older release.
+uninstalled first. uvx reuses a cached environment, so after a new release it
+may still run the old one; `--upgrade` makes it resolve and install the newest
+release again.
 
 ### As a library in your project
 
