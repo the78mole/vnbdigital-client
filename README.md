@@ -44,6 +44,22 @@ otherwise read the square brackets as a file pattern.
 | pipx | `pipx install vnbdigital-client` | `pipx install "vnbdigital-client[geo]"` |
 | uvx (run once, no install) | `uvx --from vnbdigital-client vnbdigital --help` | `uvx --from "vnbdigital-client[geo]" vnbdigital area 179` |
 
+### Without installing (uvx)
+
+`uvx` runs the CLI in a temporary environment. Name the extra in `--from`,
+otherwise that environment has no polygon support:
+
+```bash
+uvx --from "vnbdigital-client[geo]" vnbdigital area 179 -a          # polygons, ASCII preview
+uvx --from "vnbdigital-client[geo]" vnbdigital area 179 -o estw.geojson
+uvx --from vnbdigital-client vnbdigital area 179                    # fails: geo missing
+uvx --from "vnbdigital-client[geo]@latest" vnbdigital area 179 -a   # force the newest release
+```
+
+The quotes matter here too. uvx keeps environments with and without `geo`
+apart, so adding the extra to `--from` is all it takes; nothing has to be
+uninstalled first. Without `@latest`, uvx may reuse a cached older release.
+
 ### As a library in your project
 
 | Tool | Without polygons | With polygons (`geo`) |

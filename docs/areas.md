@@ -27,6 +27,7 @@ uv tool install "vnbdigital-client[geo]"   # CLI with uv
 pipx install "vnbdigital-client[geo]"      # CLI with pipx
 pip install "vnbdigital-client[geo]"       # library
 uv add "vnbdigital-client[geo]"            # library in a uv project
+uvx --from "vnbdigital-client[geo]" vnbdigital area 179 -a   # run once, no install
 ```
 
 Already installed without it? Run the same command again (pipx needs
