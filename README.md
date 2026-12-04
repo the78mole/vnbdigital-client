@@ -27,10 +27,11 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 
 ## Installation
 
-The package has one optional extra, **`geo`**. It adds `shapely` and
-`mapbox-vector-tile`, which `vnbdigital area` and `get_operator_area()` need to
-turn the map tiles into GeoJSON polygons. Everything else, including
-`vnbdigital area --raw`, works without it.
+For users there is one optional extra, **`geo`** (the other extra, `dev`, is
+for working on the package itself). `geo` adds `shapely` and
+`mapbox-vector-tile`, which `vnbdigital area`, `get_operator_area()` and
+`get_postcode_areas()` need to turn the map tiles into GeoJSON polygons.
+Everything else, including `vnbdigital area --raw`, works without it.
 
 Keep the quotes around `"vnbdigital-client[geo]"`: shells like zsh would
 otherwise read the square brackets as a file pattern.
@@ -68,10 +69,12 @@ Without the extra, `vnbdigital area` stops with:
 Error: Polygon support needs the optional dependencies: pip install "vnbdigital-client[geo]"
 ```
 
-Check that it is there:
+Check that it is there, in the environment the package is installed in:
 
 ```bash
-python -c "import shapely, mapbox_vector_tile; print('geo ok')"
+uv tool list --show-extras | grep vnbdigital                # uv tool: shows [extras: geo]
+pipx runpip vnbdigital-client show shapely mapbox-vector-tile  # pipx
+python -c "import shapely, mapbox_vector_tile; print('geo ok')"  # pip/uv project: run with that venv's python
 ```
 
 ### From source
