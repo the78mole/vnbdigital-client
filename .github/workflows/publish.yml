@@ -83,7 +83,7 @@ jobs:
         uses: paulhatch/semantic-version@5ae1354e589c5a67345fb2c6e65b025ff676d7c7 # v6.0.7
         with:
           tag_prefix: "v"
-          major_pattern: "/(feat|fix|refactor)!:/"
+          major_pattern: "/(feat|fix|refactor|build)!:/"
           minor_pattern: "/^feat:/"
           version_format: "${major}.${minor}.${patch}"
           bump_each_commit: true
