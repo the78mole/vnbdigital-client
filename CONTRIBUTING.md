@@ -6,7 +6,7 @@ Thank you for your interest in contributing to vnbdigital-client! This document 
 
 ### Prerequisites
 
-- Python 3.9 or higher
+- Python 3.10 or higher
 - [uv](https://github.com/astral-sh/uv) package manager
 
 ### Setting Up Your Development Environment
