@@ -14,6 +14,7 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 - Unified search, the same as the search box on vnbdigital.de
 - BDEW code lookup via [bdew-codes.de](https://bdew-codes.de) (company and market function codes)
 - Python API with typed dataclasses (`Operator`, `Region`, `SearchResult`) and a `vnbdigital` CLI
+- MCP server for AI assistants (`vnbdigital-mcp`, extra `mcp`) ([docs/mcp.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/mcp.md))
 - No API key needed
 
 ## Documentation
@@ -23,15 +24,17 @@ A Python client library and CLI tool for accessing vnbdigital.de grid operator (
 | [docs/cli.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/cli.md) | Every CLI command and option, with real output |
 | [docs/python-api.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/python-api.md) | Every class, method and function, with real output |
 | [docs/areas.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/areas.md) | Service-area polygons as GeoJSON and raw vector tiles (`vnbdigital area`) |
+| [docs/mcp.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/mcp.md) | MCP server for Claude, VS Code and other AI assistants: setup and tools |
 | [docs/graphql-api.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/graphql-api.md) | The vnbdigital GraphQL fields and bdew-codes.de endpoints behind the client, and what geodata they return |
 
 ## Installation
 
-For users there is one optional extra, **`geo`** (the other extra, `dev`, is
-for working on the package itself). `geo` adds `shapely` and
-`mapbox-vector-tile`, which `vnbdigital area`, `get_operator_area()` and
-`get_postcode_areas()` need to turn the map tiles into GeoJSON polygons.
-Everything else, including `vnbdigital area --raw`, works without it.
+For users there are two optional extras (the third, `dev`, is for working on
+the package itself). **`geo`** adds `shapely` and `mapbox-vector-tile`, which
+`vnbdigital area`, `get_operator_area()` and `get_postcode_areas()` need to turn
+the map tiles into GeoJSON polygons. Everything else, including
+`vnbdigital area --raw`, works without it. **`mcp`** adds the MCP SDK (and `geo`)
+for the `vnbdigital-mcp` server, see [docs/mcp.md](https://github.com/the78mole/vnbdigital-client/blob/main/docs/mcp.md).
 
 Keep the quotes around `"vnbdigital-client[geo]"`: shells like zsh would
 otherwise read the square brackets as a file pattern.
@@ -296,10 +299,13 @@ vnbdigital-client/
 │   ├── __init__.py
 │   ├── client.py           # API client and BDEW lookups
 │   ├── geo.py              # Service-area polygons from the map tiles
-│   └── cli.py              # CLI tool
+│   ├── cli.py              # CLI tool
+│   └── mcp_server/         # MCP server (extra "mcp", command vnbdigital-mcp)
 ├── tests/
 │   ├── test_client.py
-│   └── test_cli.py
+│   ├── test_cli.py
+│   ├── test_geo.py
+│   └── test_mcp_*.py       # MCP server (skipped without the mcp extra)
 ├── pyproject.toml
 └── README.md
 ```

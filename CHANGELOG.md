@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- MCP server, formerly the separate package `vnbdigital-mcp`: optional extra `mcp`,
+  command `vnbdigital-mcp` (module `vnbdigital_client.mcp_server`). All previous tools,
+  plus `get_operator_area` and `get_postcode_area` for service areas as GeoJSON.
+  See `docs/mcp.md`.
 - `vnbdigital area -a/--ascii` shows the area as rough ASCII art on the console
   (`-w/--width` sets the width); `vnbdigital_client.geo.ascii_map()` renders it.
 - `vnbdigital area`: service area of an operator (`OPERATOR_ID`, `--voltage`) or postcode

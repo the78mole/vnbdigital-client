@@ -29,9 +29,16 @@ geo = [
     "shapely>=2.0.0",
     "mapbox-vector-tile>=2.0.0",
 ]
+mcp = [
+    "mcp[cli]>=2.3,<2.4",
+    "shapely>=2.0.0",
+    "mapbox-vector-tile>=2.0.0",
+]
 dev = [
     "shapely>=2.0.0",
     "mapbox-vector-tile>=2.0.0",
+    "mcp[cli]>=2.3,<2.4",
+    "anyio>=4.0",
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
     "black>=23.0.0",
@@ -43,6 +50,7 @@ dev = [
 
 [project.scripts]
 vnbdigital = "vnbdigital_client.cli:main"
+vnbdigital-mcp = "vnbdigital_client.mcp_server:main"
 
 [project.urls]
 Homepage = "https://github.com/the78mole/vnbdigital-client"
