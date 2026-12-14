@@ -49,8 +49,8 @@ def mock_postcode_hit():
     """A POSTCODE-type search result mock."""
     r = MagicMock()
     r.id = "postcode-63739"
-    r.title = "63739 Aschaffenburg"
-    r.subtitle = "Bayern"
+    r.title = "63739"
+    r.subtitle = "Aschaffenburg"
     r.type = "POSTCODE"
     r.url = "https://vnbdigital.de/postcode/63739"
     r.logo_url = None

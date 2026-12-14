@@ -3,10 +3,12 @@
 All tests patch the module-level ``_client`` so no real HTTP requests are made.
 """
 
-from unittest.mock import patch
+import threading
+from unittest.mock import MagicMock, patch
 
 from vnbdigital_client.mcp_server.server import (
     _operator_to_dict,
+    _timeout_from_env,
     bdew_get_market_function_detail,
     bdew_lookup_by_company_code,
     bdew_lookup_by_market_code,
@@ -158,6 +160,45 @@ class TestGetOperators:
         assert result["179"]["id"] == 179
         assert "error" in result["bad"]
 
+    def test_lookups_run_in_parallel(self, mock_operator):
+        # Both lookups must be in flight at once, otherwise the barrier times out.
+        barrier = threading.Barrier(2, timeout=5)
+
+        def _side_effect(oid):
+            barrier.wait()
+            return mock_operator
+
+        with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
+            mock_client.get_operator.side_effect = _side_effect
+            result = get_operators(["179", "180"])
+        assert list(result) == ["179", "180"]
+
+    def test_duplicate_ids_are_fetched_once(self, mock_operator):
+        with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
+            mock_client.get_operator.return_value = mock_operator
+            result = get_operators(["179", "179"])
+        assert list(result) == ["179"]
+        mock_client.get_operator.assert_called_once_with("179")
+
+
+class TestTimeoutFromEnv:
+    def test_default_when_unset(self, monkeypatch):
+        monkeypatch.delenv("VNBDIGITAL_TIMEOUT", raising=False)
+        assert _timeout_from_env() == 30
+
+    def test_valid_value(self, monkeypatch):
+        monkeypatch.setenv("VNBDIGITAL_TIMEOUT", "12")
+        assert _timeout_from_env() == 12
+
+    def test_invalid_value_falls_back_with_warning(self, monkeypatch, capsys):
+        monkeypatch.setenv("VNBDIGITAL_TIMEOUT", "abc")
+        assert _timeout_from_env() == 30
+        assert "VNBDIGITAL_TIMEOUT" in capsys.readouterr().err
+
+    def test_non_positive_value_falls_back(self, monkeypatch):
+        monkeypatch.setenv("VNBDIGITAL_TIMEOUT", "0")
+        assert _timeout_from_env() == 30
+
 
 # ---------------------------------------------------------------------------
 # search
@@ -170,7 +211,7 @@ class TestSearch:
             mock_client.search.return_value = [mock_postcode_hit]
             result = search("63739")
         assert len(result) == 1
-        assert result[0]["title"] == "63739 Aschaffenburg"
+        assert result[0]["title"] == "63739"
         assert result[0]["type"] == "POSTCODE"
 
     def test_empty_results(self):
@@ -179,12 +220,11 @@ class TestSearch:
             result = search("xyz")
         assert result == []
 
-    def test_connection_error_returns_error_list(self):
+    def test_connection_error_returns_error_dict(self):
         with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
             mock_client.search.side_effect = ConnectionError("no route")
             result = search("test")
-        assert len(result) == 1
-        assert "error" in result[0]
+        assert result == {"error": "no route"}
 
     def test_result_contains_expected_keys(self, mock_vnb_hit):
         with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
@@ -257,6 +297,33 @@ class TestSearchByPostcode:
             result = search_by_postcode("63739")
         assert "error" in result
 
+    def test_invalid_postcode_is_rejected_without_request(self):
+        with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
+            result = search_by_postcode("Erlangen")
+        assert "5-digit" in result["error"]
+        mock_client.search.assert_not_called()
+
+    def test_hit_with_other_code_is_ignored(self):
+        other = MagicMock(id="postcode-63741", title="63741", type="POSTCODE")
+        with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
+            mock_client.search.return_value = [other]
+            result = search_by_postcode("63739")
+        assert "not found" in result["error"]
+        mock_client.search_by_postcode.assert_not_called()
+
+    def test_several_areas_are_merged(self, mock_postcode_hit):
+        second = MagicMock(id="postcode-63739-b", title="63739", type="POSTCODE")
+        responses = [
+            {"postcode": "63739", "regions": [{"_id": "r1"}], "vnbs": [{"_id": "179"}]},
+            {"postcode": "63739", "regions": [{"_id": "r1"}], "vnbs": [{"_id": "180"}]},
+        ]
+        with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
+            mock_client.search.return_value = [mock_postcode_hit, second]
+            mock_client.search_by_postcode.side_effect = responses
+            result = search_by_postcode("63739")
+        assert [v["_id"] for v in result["vnbs"]] == ["179", "180"]
+        assert result["regions"] == [{"_id": "r1"}]
+
 
 # ---------------------------------------------------------------------------
 # get_nsp_operator / get_msp_operator
@@ -293,12 +360,33 @@ class TestGetNspMspOperator:
         assert kwargs["voltage_types"] == ["Mittelspannung"]
         assert result[0]["name"] == "ESTW"
 
-    def test_connection_error_returns_error_list(self):
+    def test_connection_error_returns_error_dict(self):
         with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
             mock_client.search.side_effect = ConnectionError("fail")
             result = get_nsp_operator("63739")
-        assert len(result) == 1
-        assert "error" in result[0]
+        assert result == {"error": "fail"}
+
+    def test_only_exact_postcode_hits_are_used(self, mock_postcode_hit):
+        other = MagicMock(id="postcode-other", title="63739-X", type="POSTCODE")
+        with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
+            mock_client.search.return_value = [other, mock_postcode_hit]
+            mock_client.search_by_postcode.return_value = self._make_vnbs_response("Niederspannung")
+            get_nsp_operator("63739")
+        mock_client.search_by_postcode.assert_called_once_with(
+            mock_postcode_hit.id, voltage_types=["Niederspannung"]
+        )
+
+    def test_operators_of_several_areas_are_merged(self, mock_postcode_hit):
+        second = MagicMock(id="postcode-63739-b", title="63739", type="POSTCODE")
+        responses = [
+            {"vnbs": [{"_id": "179", "name": "ESTW"}]},
+            {"vnbs": [{"_id": "179", "name": "ESTW"}, {"_id": "180", "name": "SW Eschwege"}]},
+        ]
+        with patch("vnbdigital_client.mcp_server.server._client") as mock_client:
+            mock_client.search.return_value = [mock_postcode_hit, second]
+            mock_client.search_by_postcode.side_effect = responses
+            result = get_nsp_operator("63739")
+        assert [v["_id"] for v in result] == ["179", "180"]
 
     def test_coordinate_string_is_passed_directly(self):
         with patch("vnbdigital_client.mcp_server.server._client") as mock_client:

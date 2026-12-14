@@ -99,14 +99,22 @@ The area tools build the polygons from the vnbdigital.de map tiles, the same way
 Company names in the BDEW register do not always match those on vnbdigital.de.
 
 Errors (unknown ID, network problems, invalid arguments) come back as
-`{"error": "..."}` instead of failing the tool call.
+`{"error": "..."}` instead of failing the tool call, also for tools that
+otherwise return a list.
+
+Postcode tools only use search hits whose code equals the given postcode; if a
+code has several areas, their operators are merged.
+
+Text in the results (operator names, descriptions, services, documents, BDEW
+entries) comes from vnbdigital.de and bdew-codes.de, not from this server. The
+server tells the assistant to treat it as data, and clients should do the same.
 
 ## Environment variables
 
 | Variable | Default | Description |
 |---|---|---|
 | `VNBDIGITAL_API_URL` | `https://www.vnbdigital.de/gateway/graphql` | GraphQL endpoint |
-| `VNBDIGITAL_TIMEOUT` | `30` | HTTP timeout in seconds |
+| `VNBDIGITAL_TIMEOUT` | `30` | HTTP timeout in seconds (invalid values fall back to 30 with a warning on stderr) |
 | `BDEW_LOOKUP_URL` | `https://bdew-codes.de` | Base URL for BDEW lookups |
 
 ## Example prompts
